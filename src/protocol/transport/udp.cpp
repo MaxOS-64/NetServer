@@ -86,6 +86,11 @@ void UserDatagramProtocol::handle_new_connection(UDPSocket* socket, ipv4_address
 
 }
 
+void UserDatagramProtocol::socket_closed(UDPSocket* socket) {
+    m_connected_sockets.erase(socket);
+    delete socket;
+}
+
 /**
  * @brief Construct a new User Datagram Protocol Handler object
  *

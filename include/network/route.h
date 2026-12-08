@@ -16,6 +16,10 @@ namespace NetServer::network {
         LibNet::address::ipv4_address_t gateway;
         interface::Interface* interface;
 
+        bool operator == (const Route& other) const {
+            return subnet == other.subnet && gateway == other.gateway && interface == other.interface;
+        }
+
     } route_t;
 
     class RoutingTable {

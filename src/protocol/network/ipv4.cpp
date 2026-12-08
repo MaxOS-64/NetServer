@@ -193,6 +193,14 @@ bool InternetProtocolVersion4::recv_ip_packet(uint8_t* data, uint32_t size) {
     return send_back;
 }
 
+void InternetProtocolVersion4::add_handler(IPV4PacketHandler* handler) {
+    m_packet_handlers.insert(handler->m_handled_protocol, handler);
+}
+
+void InternetProtocolVersion4::remove_handler(IPV4PacketHandler* handler) {
+    m_packet_handlers.erase(handler->m_handled_protocol);
+}
+
 /**
  * @brief Creates a checksum for the given data.
  *

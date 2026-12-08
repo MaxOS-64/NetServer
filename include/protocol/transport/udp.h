@@ -74,8 +74,8 @@ namespace NetServer::protocol::transport {
         friend class UDPSocket;
 
         private:
-            MaxOS::common::Vector<UDPSocket*> m_connected_sockets; ///< The list of UDP sockets
-            static uint16_t m_free_port; ///< The next free port number
+            MaxOS::common::Vector<UDPSocket*> m_connected_sockets;  ///< The list of UDP sockets
+            inline static uint16_t m_free_port = 0x8000;            ///< The next free port number
             interface::Interface* m_interface = nullptr;
 
             void handle_new_connection(UDPSocket* socket, LibNet::address::ipv4_address_t remote_ip, LibNet::address::port_t remote_port);
