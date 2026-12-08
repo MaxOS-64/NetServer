@@ -169,19 +169,19 @@ void UserDatagramProtocol::recv_udp_packet(ipv4_address_t source_ip, ipv4_addres
     UDPSocket* socket = nullptr;
     for (auto& current_socket : m_connected_sockets) {
 
-        // Not addressed to a port on this machine
-        if (current_socket->local_port.raw_port() != network_to_host(local_port) && current_socket->local_ip != destination_ip)
+        // Not addressed to this socket
+        if (current_socket->local_port.raw_port() != network_to_host(local_port) || current_socket->local_ip != destination_ip)
             continue;
 
         // Socket waiting for connection
         if (current_socket->listening) {
             socket = current_socket;
-            handle_new_connection(current_socket, source_ip, remote_port);
-            continue;
+            handle_new_connection(socket, source_ip, network_to_host(remote_port));
+            break;
         }
 
-        // This socket is connected to a different end point peer
-        if (current_socket->remote_port.raw_port() != network_to_host(remote_port) && current_socket->remote_ip != source_ip)
+        // This socket is connected to a different peer
+        if (current_socket->remote_port.raw_port() != network_to_host(remote_port) || current_socket->remote_ip != source_ip)
             continue;
 
         socket = current_socket;
