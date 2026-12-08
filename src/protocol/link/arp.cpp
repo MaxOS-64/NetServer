@@ -8,9 +8,11 @@
 
 #include <protocol/link/arp.h>
 
+
 using namespace MaxOS;
 using namespace MaxOS::common;
 using namespace MaxOS::KPI;
+using namespace MaxOS::KPI::processes;
 using namespace LibNet;
 using namespace LibNet::address;
 using namespace LibNet::protocol;
@@ -57,7 +59,7 @@ bool AddressResolutionProtocol::handle_packet(uint8_t* ethernetframe_payload, ui
     if (arp_message->hardware_type != host_to_network((uint16_t)ProtocolType::IPV4))
         return false;
 
-    // Address is in a unkown format
+    // Address is in a unknown format
     if (arp_message->hardware_address_size != MAC_ADDRESS_BYTES || arp_message->protocol_address_size != IP_ADDRESS_BYTES)
         return false;
 
@@ -98,7 +100,7 @@ bool AddressResolutionProtocol::handle_packet(uint8_t* ethernetframe_payload, ui
  *
  * @param address The IP address in BigEndian.
  */
-void AddressResolutionProtocol::query_address(ipv4_address_t address) {
+mac_t AddressResolutionProtocol::query_address(ipv4_address_t address) {
 
 	arp_message_t arp_message = { };
 
@@ -115,7 +117,13 @@ void AddressResolutionProtocol::query_address(ipv4_address_t address) {
     arp_message.dest_mac = BROADCAST_MAC;
 	arp_message.dest_ip = host_to_network(address.raw_address());
 
-	//Send the message
+	// Send the request
 	this->send(arp_message.dest_mac, (uint8_t*)&arp_message, sizeof(arp_message_t));
-}
 
+    // Wait (@todo timeout?)
+    auto it = m_address_cache.find(address);
+    for (; it == m_address_cache.end(); it = m_address_cache.find(address))
+        yield();
+
+    return it->second;
+}

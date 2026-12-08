@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <libnet/protocol/link/arp.h>
 #include <libnet/address/ipv4.h>
+#include <libkpi/processes/thread.h>
 #include <protocol/link/arp.h>
 #include <protocol/link/ethernetframe.h>
 
@@ -28,7 +29,7 @@ namespace NetServer::protocol::link {
 
 	        interface::Interface* m_interface;
 
-	        void query_address(LibNet::address::ipv4_address_t address) final;
+	        LibNet::address::mac_t query_address(LibNet::address::ipv4_address_t address) final;
 
 		public:
 			AddressResolutionProtocol(interface::Interface* interface, EthernetFrameProtocol* ethernet_frame_provider);
