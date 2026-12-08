@@ -65,7 +65,7 @@ void UDPSocket::handle_udp_payload(uint8_t* data, uint16_t size) {
  */
 void UDPSocket::send(uint8_t* data, uint16_t size) {
 
-    m_protocol_provider->send(this, data, size);
+    m_protocol_provider->send_udp_packet(this, data, size);
 
 }
 
@@ -174,9 +174,9 @@ void UserDatagramProtocol::recv_udp_packet(ipv4_address_t source_ip, ipv4_addres
             continue;
 
         // Socket waiting for connection
-        if (socket->listening) {
+        if (current_socket->listening) {
             socket = current_socket;
-            handle_new_connection(socket, source_ip, remote_port);
+            handle_new_connection(current_socket, source_ip, remote_port);
             continue;
         }
 
