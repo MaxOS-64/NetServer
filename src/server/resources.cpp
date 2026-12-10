@@ -81,5 +81,36 @@ Resource* SocketResourceServer::get_resource(const string& name) {
 }
 
 Resource* SocketResourceServer::create_resource(const string& name, size_t flags, uintptr_t data) {
-    NOT_IMPLEMENTED;
+
+    // Parse address
+    auto parts = name.split("://");
+    ASSERT(parts.size() == 2, "Unable to parse socket type");
+
+    auto type = parts[0];
+    auto address = parts[1];
+
+    auto address_parts = address.split(":");
+    ASSERT(parts.size() == 2, "Unable to parse socket address");
+
+    auto ip = ipv4_address_t(address_parts[0]);
+    auto port = port_t(address_parts[1].to_int());
+
+    // Get the device that will handle this address
+    auto interface = m_network->routing_table().lookup(ip)->interface;
+    auto net_stack = m_network->get_network_stack(interface);
+
+    // Start the connection on the socket
+    Socket* socket = nullptr;
+
+    if (type == "tcp")
+        socket = net_stack->tcp()->listen(port);
+
+    if (type == "udp")
+        socket = net_stack->udp()->listen(port);
+
+    // Unknown type
+    if (socket == nullptr)
+        return nullptr;
+
+    return new SocketResource(name, 0, ResourceType::NET_SOCKET, socket);
 }
