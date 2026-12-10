@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <protocol/network/ipv4.h>
 #include <libnet/protocol/transport/tcp.h>
+#include <libnet/socket.h>
 #include <libcommon/mem.h>
 #include <libcommon/bits.h>
 #include <libnet/address/port.h>
@@ -28,20 +29,20 @@ namespace NetServer::protocol::transport {
      * @brief Handler for TCP payloads
      */
     class TCPPacketHandler {
-    public:
-        TCPPacketHandler();
-        ~TCPPacketHandler();
+        public:
+            TCPPacketHandler();
+            ~TCPPacketHandler();
 
-        virtual void handle_packet(TCPSocket* socket, uint8_t* data, uint16_t size);
-        virtual void on_connected(TCPSocket* socket);
-        virtual void on_disconnected(TCPSocket* socket);
+            virtual void handle_packet(TCPSocket* socket, uint8_t* data, uint16_t size);
+            virtual void on_connected(TCPSocket* socket);
+            virtual void on_disconnected(TCPSocket* socket);
     };
 
     /**
      * @class TCPSocket
      * @brief A TCP socket. Allows for sending and receiving data over TCP at a port
      */
-    class TCPSocket {
+    class TCPSocket : public LibNet::Socket {
         friend class TransmissionControlProtocol;
 
         private:
@@ -51,6 +52,9 @@ namespace NetServer::protocol::transport {
 
             MaxOS::common::Vector<TCPPacketHandler*> m_packet_handlers;
 
+            MaxOS::common::Vector<MaxOS::common::ByteSpan> m_recv_queue;
+            MaxOS::common::ByteSpan m_partial = {nullptr, 0};   ///< Segment currently being read
+            size_t   m_partial_offset = 0;                                  ///< How much of it has been read
 
         protected:
             LibNet::address::ipv4_address_t local_ip  = 0;                       ///< The IP address of this device
@@ -65,8 +69,11 @@ namespace NetServer::protocol::transport {
             explicit TCPSocket(TransmissionControlProtocol* protocol_provider);
             ~TCPSocket();
 
-            void send(uint8_t* data, uint16_t size);
-            void close();
+            void open() final;
+            void close() final;
+
+            int send(const void* data, size_t size) final;
+            int recv(void* data, size_t size) final;
 
             void on_connected();
             void on_disconnect();

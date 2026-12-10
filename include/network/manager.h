@@ -24,7 +24,8 @@ namespace NetServer::network {
             void add_interface(interface::Interface* interface);
             void remove_interface(interface::Interface* interface);
 
-            RoutingTable& get_routing_table();
+            RoutingTable& routing_table();
+            NetworkStack* get_network_stack(interface::Interface* interface);
 
     };
 

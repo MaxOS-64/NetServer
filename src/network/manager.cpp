@@ -19,6 +19,16 @@ void NetworkManager::remove_interface(interface::Interface* interface) {
     m_interfaces.erase(interface);
 }
 
-RoutingTable& NetworkManager::get_routing_table() {
+RoutingTable& NetworkManager::routing_table() {
     return m_routing_table;
+}
+
+NetworkStack* NetworkManager::get_network_stack(interface::Interface* interface) {
+
+    // Interface doesnt exist
+    auto it = m_interfaces.find(interface);
+    if (it == m_interfaces.end())
+        return nullptr;
+
+    return it->second;
 }

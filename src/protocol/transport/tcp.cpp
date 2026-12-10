@@ -62,8 +62,10 @@ void TCPPacketHandler::on_disconnected(TCPSocket* socket) {
  *
  * @param protocol_provider the TCP handler the socket is associated with
  */
-TCPSocket::TCPSocket(TransmissionControlProtocol* protocol_provider) :
-    m_protocol_provider(protocol_provider) {
+TCPSocket::TCPSocket(TransmissionControlProtocol* protocol_provider)
+: Socket(SocketType::TCP),
+  m_protocol_provider(protocol_provider)
+{
 
     // Yet to start a connection
     state = TCPSocketState::CLOSED;
@@ -71,37 +73,12 @@ TCPSocket::TCPSocket(TransmissionControlProtocol* protocol_provider) :
 
 TCPSocket::~TCPSocket() = default;
 
-/**
- * @brief Handle the TCP message (socket end)
- *
- * @param data The datah
- * @param size The size of the data
- * @return True if the connection is to be terminated after hadnling or false if not
- */
-bool TCPSocket::handle_tcp_payload(uint8_t* data, size_t size) {
+void TCPSocket::open() {
 
-    for (const auto& handler : m_packet_handlers)
-        handler->handle_packet(this, data, size);
+    // N/A
 
 }
 
-/**
- * @brief send data over the socket
- *
- * @param data The data to send
- * @param size The size of the data
- *
- * @todo yeild or block the caller here
- */
-void TCPSocket::send(uint8_t* data, uint16_t size) {
-
-    // Wait for the socket to be connected
-    while (state != TCPSocketState::ESTABLISHED) {
-    };
-
-    // Pass the data to the backend
-    m_protocol_provider->send_tcp_packet(this, data, size, (uint16_t)TCPFlag::PSH | (uint16_t)TCPFlag::ACK);
-}
 
 /**
  * @brief disconnect the socket
@@ -113,6 +90,71 @@ void TCPSocket::close() {
 
     m_protocol_provider->send_tcp_packet(this, nullptr, 0, (uint16_t)TCPFlag::FIN | (uint16_t)TCPFlag::ACK);
     sequence_number++;
+}
+
+int TCPSocket::send(const void* data, size_t size) {
+
+    // Socket not connected
+    if (state != TCPSocketState::ESTABLISHED)
+        return  -1;
+
+    // Pass the data to the backend
+    m_protocol_provider->send_tcp_packet(this, (uint8_t*)data, size, (uint16_t)TCPFlag::PSH | (uint16_t)TCPFlag::ACK);
+    return size;
+}
+
+int TCPSocket::recv(void* data, size_t size) {
+
+    // Need a new segment
+    if (m_partial.data == nullptr) {
+
+        if (m_recv_queue.empty()) {
+
+            // End of stream (closed and all read)
+            bool finished = state == TCPSocketState::CLOSE_WAIT || state == TCPSocketState::CLOSING
+                         || state == TCPSocketState::LAST_ACK   || state == TCPSocketState::TIME_WAIT
+                         || state == TCPSocketState::CLOSED;
+
+            return finished ? -1 : 0;
+        }
+
+        m_partial = m_recv_queue.pop_front();
+        m_partial_offset = 0;
+    }
+
+    // Copy requested amount
+    size_t remaining = m_partial.size - m_partial_offset;
+    size_t length = remaining < size ? remaining : size;
+    memcpy(data, m_partial.data + m_partial_offset, length);
+    m_partial_offset += length;
+
+    // Fully read, free it
+    if (m_partial_offset == m_partial.size) {
+        delete[] m_partial.data;
+        m_partial = {nullptr, 0};
+    }
+
+    return length;
+}
+
+/**
+ * @brief Handle the TCP message (socket end)
+ *
+ * @param data The datah
+ * @param size The size of the data
+ * @return False if the connection is to be terminated after hadnling or true if not
+ */
+bool TCPSocket::handle_tcp_payload(uint8_t* data, size_t size) {
+
+    // Add to the queue
+    auto buffer = new uint8_t[size];
+    memcpy(buffer, data, size);
+    m_recv_queue.push_back({buffer, size});
+
+    for (const auto& handler : m_packet_handlers)
+        handler->handle_packet(this, data, size);
+
+    return true;
 }
 
 /**
@@ -152,7 +194,7 @@ TransmissionControlProtocol::~TransmissionControlProtocol() = default;
 void TransmissionControlProtocol::handle_reset(TCPSocket* socket) {
 
     socket->state = TCPSocketState::CLOSED;
-    socket->on_connected();
+    socket->on_disconnect();
 
     m_connected_sockets.erase(socket);
 
@@ -219,7 +261,7 @@ void TransmissionControlProtocol::handle_connected_socket(TCPSocket* socket, tcp
         return;
 
     // Handle response to sent packet
-    if (test_flag(message->flags, (uint8_t)TCPFlag::SYN))
+    if (test_flag(message->flags, (uint8_t)TCPFlag::ACK))
         if (!handle_ack(socket, message))
             return;
 
@@ -238,7 +280,6 @@ void TransmissionControlProtocol::handle_connected_socket(TCPSocket* socket, tcp
     // Nothing to ack
     if (payload_size == 0)
         return;
-
 
     send_tcp_packet(socket, nullptr, 0, (uint8_t)TCPFlag::ACK);
 }
@@ -310,8 +351,8 @@ bool TransmissionControlProtocol::handle_payload(TCPSocket* socket, tcp_header_t
     }
 
     // Deliver the segment
-    if (!socket->handle_tcp_payload(internetprotocol_payload + header_length, payload_size));
-    return false;
+    if (!socket->handle_tcp_payload(internetprotocol_payload + header_length, payload_size))
+        return false;
 
     // Acknowledge the received bytes
     socket->acknowledgement_number += payload_size;
@@ -406,11 +447,11 @@ bool TransmissionControlProtocol::recv_tcp_packet(ipv4_address_t source_ip, ipv4
     for (auto& current_socket : m_connected_sockets) {
 
         // Not for this socket
-        if (current_socket->local_port.raw_port() != network_to_host(local_port) && current_socket->local_ip != destination_ip)
+        if (current_socket->local_port.raw_port() != local_port || current_socket->local_ip != destination_ip)
             continue;
 
         // Existing connection
-        if (current_socket->remote_port.raw_port() == network_to_host(remote_port) && current_socket->remote_ip == source_ip) {
+        if (current_socket->remote_port.raw_port() == remote_port && current_socket->remote_ip == source_ip) {
             socket = current_socket;
             break;
         }
@@ -426,6 +467,13 @@ bool TransmissionControlProtocol::recv_tcp_packet(ipv4_address_t source_ip, ipv4
     bool ack = test_flag(message->flags, (uint8_t)TCPFlag::ACK);
     bool fin = test_flag(message->flags, (uint8_t)TCPFlag::FIN);
     bool rst = test_flag(message->flags, (uint8_t)TCPFlag::RST);
+
+    // No socket to receive on
+    if (socket == nullptr) {
+        if (!rst)
+            send_reset(nullptr, message, source_ip, destination_ip);
+        return false;
+    }
 
     // Remote is aborting the connection
     if (rst) {

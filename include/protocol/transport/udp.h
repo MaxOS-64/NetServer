@@ -15,6 +15,8 @@
 #include <libnet/protocol/transport/udp.h>
 #include <libnet/address/port.h>
 
+#include "libnet/socket.h"
+
 namespace NetServer::protocol::transport {
 
     // Forward declarations
@@ -37,12 +39,14 @@ namespace NetServer::protocol::transport {
      * @class UDPSocket
      * @brief A UDP socket
      */
-    class UDPSocket {
+    class UDPSocket : public LibNet::Socket{
         friend class UserDatagramProtocol;
 
         private:
             UserDatagramProtocol* m_protocol_provider; ///< The UDP handler this socket is connected to
             MaxOS::common::Vector<UDPPacketHandler*> m_packet_handlers;
+
+            MaxOS::common::Vector<MaxOS::common::ByteSpan> m_recv_queue;
 
         protected:
             bool listening = false; ///< Wether the port is waiting for incoming connections
@@ -56,8 +60,11 @@ namespace NetServer::protocol::transport {
             UDPSocket(UserDatagramProtocol* protocol_provider);
             ~UDPSocket();
 
-            void send(uint8_t* data, uint16_t size);
-            void close();
+            void open() final;
+            void close() final;
+
+            int send(const void* data, size_t size) final;
+            int recv(void* data, size_t size) final;
 
             void add_handler(UDPPacketHandler* handler);
             void remove_handler(UDPPacketHandler* handler);

@@ -38,12 +38,58 @@ void UDPPacketHandler::handle_packet(UDPSocket* socket, uint8_t* data, uint16_t 
 
 
 UDPSocket::UDPSocket(UserDatagramProtocol* protocol_provider)
-: m_protocol_provider(protocol_provider)
+: Socket(SocketType::UDP),
+  m_protocol_provider(protocol_provider)
 {
 
 }
 
 UDPSocket::~UDPSocket() = default;
+
+void UDPSocket::open() {
+    // N/A
+}
+
+void UDPSocket::close() {
+
+    // Clear queue
+    for (auto& buffer : m_recv_queue)
+        delete buffer.data;
+
+    m_recv_queue.clear();
+    m_protocol_provider->socket_closed(this);
+
+}
+
+
+/**
+ * @brief send data through the UDP socket
+ *
+ * @param data The data to send
+ * @param size The size of the data
+ */
+int UDPSocket::send(const void* data, size_t size) {
+
+    m_protocol_provider->send_udp_packet(this, (uint8_t*)data, size);
+    return size;
+
+}
+
+int UDPSocket::recv(void* data, size_t size) {
+
+    if (m_recv_queue.empty())
+        return 0;
+
+    ByteSpan buffer = m_recv_queue.pop_front();
+
+    // Cap to requested size
+    size_t length = buffer.size < size ? buffer.size : size;
+    memcpy(data, buffer.data, length);
+
+    delete buffer.data;
+    return size;
+}
+
 
 /**
  * @brief Handle the recivement of a UDP payload
@@ -53,29 +99,13 @@ UDPSocket::~UDPSocket() = default;
  */
 void UDPSocket::handle_udp_payload(uint8_t* data, uint16_t size) {
 
+    // Add to the queue
+    auto buffer = new uint8_t[size];
+    memcpy(buffer, data, size);
+    m_recv_queue.push_back({buffer, size});
+
     for (const auto& handler : m_packet_handlers)
         handler->handle_packet(this, data, size);
-}
-
-/**
- * @brief send data through the UDP socket
- *
- * @param data The data to send
- * @param size The size of the data
- */
-void UDPSocket::send(uint8_t* data, uint16_t size) {
-
-    m_protocol_provider->send_udp_packet(this, data, size);
-
-}
-
-/**
- * @brief disconnect the UDP socket
- */
-void UDPSocket::close() {
-
-    m_protocol_provider->socket_closed(this);
-
 }
 
 void UserDatagramProtocol::handle_new_connection(UDPSocket* socket, ipv4_address_t remote_ip, port_t remote_port) {
