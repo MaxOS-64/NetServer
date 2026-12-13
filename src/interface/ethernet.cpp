@@ -13,6 +13,9 @@ EthernetInterface::EthernetInterface(const MaxOS::string& driver_id)
 : EventHandler_Ethernet(driver_id),
   m_ethernet_driver(driver_id)
 {
+
+    //@todo: need to wait for the ip to be read from the device
+
 }
 
 EthernetInterface::~EthernetInterface() = default;

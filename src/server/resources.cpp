@@ -55,7 +55,7 @@ Resource* SocketResourceServer::get_resource(const string& name) {
     auto address = parts[1];
 
     auto address_parts = address.split(":");
-    ASSERT(parts.size() == 2, "Unable to parse socket address");
+    ASSERT(address_parts.size() == 2, "Unable to parse socket address");
 
     auto ip = ipv4_address_t(address_parts[0]);
     auto port = port_t(address_parts[1].to_int());
@@ -90,7 +90,7 @@ Resource* SocketResourceServer::create_resource(const string& name, size_t flags
     auto address = parts[1];
 
     auto address_parts = address.split(":");
-    ASSERT(parts.size() == 2, "Unable to parse socket address");
+    ASSERT(address_parts.size() == 2, "Unable to parse socket address");
 
     auto ip = ipv4_address_t(address_parts[0]);
     auto port = port_t(address_parts[1].to_int());

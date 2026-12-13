@@ -6,6 +6,8 @@
 
 using namespace NetServer;
 using namespace NetServer::network;
+using namespace LibNet;
+using namespace LibNet::address;
 
 NetworkManager::NetworkManager() = default;
 
@@ -13,6 +15,13 @@ NetworkManager::~NetworkManager() = default;
 
 void NetworkManager::add_interface(interface::Interface* interface) {
     m_interfaces.push_back(interface, new NetworkStack(interface, &m_routing_table));
+
+    route_t route{
+        Subnet(0, 0),
+        interface->get_ipv4_address(),
+        interface
+    };
+    m_routing_table.add_route(route);
 }
 
 void NetworkManager::remove_interface(interface::Interface* interface) {

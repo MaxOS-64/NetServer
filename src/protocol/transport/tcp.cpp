@@ -630,8 +630,8 @@ TCPSocket* TransmissionControlProtocol::connect(ipv4_address_t ip, port_t port) 
     socket->sequence_number = 0xC0DE;
 
     // Start the connection
-    send_tcp_packet(socket, nullptr, 0, (uint16_t)TCPFlag::SYN);
     socket->state = TCPSocketState::SYN_SENT;
+    send_tcp_packet(socket, nullptr, 0, (uint16_t)TCPFlag::SYN);
 
     m_connected_sockets.push_back(socket);
     return socket;
@@ -654,7 +654,7 @@ TCPSocket* TransmissionControlProtocol::listen(port_t port) {
     // Wait for new connections
     socket->state = TCPSocketState::LISTEN;
     socket->local_ip = m_interface->get_ipv4_address().raw_address();
-    socket->local_port = host_to_network(port.raw_port());
+    socket->local_port = port.raw_port();
 
     m_connected_sockets.push_back(socket);
     return socket;
