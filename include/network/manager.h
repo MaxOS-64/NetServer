@@ -17,6 +17,8 @@ namespace NetServer::network {
 
             MaxOS::common::Map<interface::Interface*, NetworkStack*> m_interfaces;
 
+            void add_routes(interface::Interface* interface);
+
         public:
             NetworkManager();
             ~NetworkManager();
@@ -26,6 +28,9 @@ namespace NetServer::network {
 
             RoutingTable& routing_table();
             NetworkStack* get_network_stack(interface::Interface* interface);
+
+            bool poll();
+            NetworkStack* default_stack();
 
     };
 

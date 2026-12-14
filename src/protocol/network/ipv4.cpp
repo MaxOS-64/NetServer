@@ -124,7 +124,7 @@ void InternetProtocolVersion4::send_ip_packet(ipv4_address_t destination, ip_pro
     message->time_to_live = 0x40;
     message->protocol = host_to_network((uint8_t)protocol);
     message->destination_ip = host_to_network(destination.raw_address());
-    message->source_ip = host_to_network(m_interface->get_ipv4_address().raw_address());
+    message->source_ip = host_to_network(m_interface->ipv4_address().raw_address());
 
     // CRC the message
     message->checksum = 0;
@@ -161,7 +161,7 @@ bool InternetProtocolVersion4::recv_ip_packet(uint8_t* data, uint32_t size) {
     auto* ip_message = (ipv4_header_t*)data;
 
     // Not for this device
-    if (ip_message->destination_ip != host_to_network(m_interface->get_ipv4_address().raw_address()))
+    if (ip_message->destination_ip != host_to_network(m_interface->ipv4_address().raw_address()))
         return false;
 
     // Prevent heart bleed attacks by not reading past the length of the message (ie dont trust user length))

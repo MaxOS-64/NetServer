@@ -258,7 +258,7 @@ UDPSocket* UserDatagramProtocol::connect(ipv4_address_t ip, port_t port) {
     socket->remote_port = port;
     socket->remote_ip = ip;
     socket->local_port = m_free_port++;
-    socket->local_ip = m_interface->get_ipv4_address();
+    socket->local_ip = m_interface->ipv4_address();
 
     // Wait for server to push datagrams
     m_connected_sockets.push_back(socket);
@@ -281,7 +281,7 @@ UDPSocket* UserDatagramProtocol::listen(port_t port) {
     // Configure the socket
     socket->listening = true;
     socket->local_port = m_free_port++;
-    socket->local_ip = m_interface->get_ipv4_address();
+    socket->local_ip = m_interface->ipv4_address();
 
     // Wait for client to connect
     m_connected_sockets.push_back(socket);

@@ -4,28 +4,54 @@
 
 #include <interface/ethernet.h>
 
+using namespace MaxOS;
+using namespace MaxOS::common;
+using namespace MaxOS::KPI;
 using namespace NetServer;
 using namespace NetServer::interface;
 using namespace LibDriver;
 using namespace LibDriver::generic;
+using namespace LibDriver::generic;
+using namespace LibNet;
+using namespace LibNet::address;
 
-EthernetInterface::EthernetInterface(const MaxOS::string& driver_id)
+EthernetInterface::EthernetInterface(const string& driver_id)
 : EventHandler_Ethernet(driver_id),
   m_ethernet_driver(driver_id)
 {
-
-    //@todo: need to wait for the ip to be read from the device
 
 }
 
 EthernetInterface::~EthernetInterface() = default;
 
-void EthernetInterface::send(MaxOS::common::byte_span_t data) {
+void EthernetInterface::send(byte_span_t data) {
     m_ethernet_driver.send(data);
 }
 
-void EthernetInterface::on_data_received(MaxOS::common::byte_span_t data) {
+void EthernetInterface::on_data_received(byte_span_t data) {
     receive(data);
+}
+
+bool EthernetInterface::poll() {
+
+    // Still setting up
+    if (!is_ready()) {
+
+        // Driver not setup yet yet
+        if (!try_setup_self())
+            return false;
+
+        set_mac_address(mac_t(m_ethernet_driver.get_mac_address()));
+
+        // @todo DHCP, currently QEMU user network
+        configure(ipv4_address_t(10, 0, 2, 15), Subnet(ipv4_address_t(10, 0, 2, 0), 24), ipv4_address_t(10, 0, 2, 2));
+
+        klog("Ethernet interface ready: mac=0x%x\n", (uint32_t)mac().raw_address());
+        return true;
+    }
+
+    // Handle driver events
+    return process_next();
 }
 
 

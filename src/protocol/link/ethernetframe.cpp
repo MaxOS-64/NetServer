@@ -102,7 +102,7 @@ void EthernetFrameProtocol::send_ethernet_frame(mac_t destination_mac, ethernet_
 
     // Set the metadata
     frame->destination_mac  = destination_mac.raw_address();
-    frame->source_mac       = m_interface->get_mac().raw_address();
+    frame->source_mac       = m_interface->mac().raw_address();
     frame->type             = host_to_network((uint16_t)frame_type);
 
     // Copy the payload
@@ -139,7 +139,7 @@ bool EthernetFrameProtocol::recv_ethernet_frame(uint8_t* buffer, uint32_t size) 
 	bool send_back = false;
 
 	//Only handle if it is for this device
-	if(frame->destination_mac == BROADCAST_MAC || frame->destination_mac == m_interface->get_mac().raw_address())
+	if(frame->destination_mac == BROADCAST_MAC || frame->destination_mac == m_interface->mac().raw_address())
 	{
 
 		// Find the handler for the protocol
@@ -161,7 +161,7 @@ bool EthernetFrameProtocol::recv_ethernet_frame(uint8_t* buffer, uint32_t size) 
 
 	    // Update the packt to be directed back to the sender
 		frame->destination_mac = frame->source_mac;
-		frame->source_mac = m_interface->get_mac().raw_address();
+		frame->source_mac = m_interface->mac().raw_address();
 
 	}
 

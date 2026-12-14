@@ -64,7 +64,7 @@ bool AddressResolutionProtocol::handle_packet(uint8_t* ethernetframe_payload, ui
         return false;
 
     // Not for this device
-    if (arp_message->dest_ip != host_to_network(m_interface->get_ipv4_address().raw_address()))
+    if (arp_message->dest_ip != host_to_network(m_interface->ipv4_address().raw_address()))
         return false;
 
     switch ((arp_command_t)network_to_host(arp_message->command)) {
@@ -75,8 +75,8 @@ bool AddressResolutionProtocol::handle_packet(uint8_t* ethernetframe_payload, ui
                 // Update addressing to be from this device
 				arp_message->dest_mac = arp_message->src_mac;
 				arp_message->dest_ip = arp_message->src_ip;
-				arp_message->src_mac = host_to_network(m_interface->get_mac().raw_address());
-				arp_message->src_ip = host_to_network(m_interface->get_ipv4_address().raw_address());
+				arp_message->src_mac = host_to_network(m_interface->mac().raw_address());
+				arp_message->src_ip = host_to_network(m_interface->ipv4_address().raw_address());
 				return true;
 
 		case ARPCommand::REPLY:
@@ -112,8 +112,8 @@ mac_t AddressResolutionProtocol::query_address(ipv4_address_t address) {
 	arp_message.command = host_to_network((uint16_t)ARPCommand::REQUEST);
 
 	// Broadcast the address being looked up
-    arp_message.src_mac = host_to_network(m_interface->get_mac().raw_address());
-    arp_message.src_ip = host_to_network(m_interface->get_ipv4_address().raw_address());
+    arp_message.src_mac = host_to_network(m_interface->mac().raw_address());
+    arp_message.src_ip = host_to_network(m_interface->ipv4_address().raw_address());
     arp_message.dest_mac = BROADCAST_MAC;
 	arp_message.dest_ip = host_to_network(address.raw_address());
 

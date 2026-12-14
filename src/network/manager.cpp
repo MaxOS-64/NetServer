@@ -13,15 +13,20 @@ NetworkManager::NetworkManager() = default;
 
 NetworkManager::~NetworkManager() = default;
 
+void NetworkManager::add_routes(interface::Interface* interface) {
+
+    // If on same network send straight to the host
+    route_t local = { interface->subnet(), ipv4_address_t(), interface };
+    m_routing_table.add_route(local);
+
+    // Everything else send via the gateway
+    route_t fallback{ Subnet(ipv4_address_t(), 0), interface->gateway(), interface };
+    m_routing_table.add_route(fallback);
+
+}
+
 void NetworkManager::add_interface(interface::Interface* interface) {
     m_interfaces.push_back(interface, new NetworkStack(interface, &m_routing_table));
-
-    route_t route{
-        Subnet(0, 0),
-        interface->get_ipv4_address(),
-        interface
-    };
-    m_routing_table.add_route(route);
 }
 
 void NetworkManager::remove_interface(interface::Interface* interface) {
@@ -40,4 +45,31 @@ NetworkStack* NetworkManager::get_network_stack(interface::Interface* interface)
         return nullptr;
 
     return it->second;
+}
+
+bool NetworkManager::poll() {
+
+    // Process all interfaces
+    bool did_work = false;
+    for (auto& entry : m_interfaces) {
+
+        auto* interface = entry.first;
+        bool was_ready = interface->is_ready();
+        did_work |= interface->poll();
+
+        // Device came online this poll so set it up
+        if (!was_ready && interface->is_ready())
+            add_routes(interface);
+    }
+    return did_work;
+
+}
+
+NetworkStack* NetworkManager::default_stack() {
+
+    for (auto& entry : m_interfaces)
+        if (entry.first->is_ready())
+            return entry.second;
+
+    return nullptr;
 }

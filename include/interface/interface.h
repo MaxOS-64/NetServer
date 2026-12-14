@@ -37,11 +37,17 @@ namespace NetServer::interface {
 
             LibNet::address::mac_t m_mac_address = 0;
             LibNet::address::ipv4_address_t m_ipv4_address = 0;
+
             LibNet::address::Subnet m_subnet_mask = {0,0};
+            LibNet::address::ipv4_address_t m_gateway = 0;
+
+            bool m_ready = false;
 
         protected:
             void set_ipv4_address(LibNet::address::ipv4_address_t address);
             void set_mac_address(LibNet::address::mac_t mac);
+
+            void configure(LibNet::address::ipv4_address_t address, LibNet::address::Subnet subnet, LibNet::address::ipv4_address_t gateway);
 
 
         public:
@@ -54,8 +60,14 @@ namespace NetServer::interface {
             void receive(MaxOS::common::byte_span_t data);
             virtual void send(MaxOS::common::byte_span_t data);
 
-            LibNet::address::mac_t get_mac() const;
-            LibNet::address::ipv4_address_t get_ipv4_address() const;
+            LibNet::address::mac_t mac() const;
+            LibNet::address::ipv4_address_t ipv4_address() const;
+
+            LibNet::address::Subnet subnet() const;
+            LibNet::address::ipv4_address_t gateway() const;
+
+            bool is_ready() const;
+            virtual bool poll();
 
     };
 

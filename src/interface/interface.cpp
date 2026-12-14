@@ -7,6 +7,8 @@
 
 using namespace NetServer;
 using namespace NetServer::interface;
+using namespace LibNet;
+using namespace LibNet::address;
 
 InterfaceBinding::InterfaceBinding(Interface* interface)
 : m_interface(interface)
@@ -31,12 +33,19 @@ Interface::Interface() {
 Interface::~Interface() = default;
 
 
-void Interface::set_ipv4_address(LibNet::address::ipv4_address_t address) {
+void Interface::set_ipv4_address(ipv4_address_t address) {
     m_ipv4_address = address;
 }
 
-void Interface::set_mac_address(LibNet::address::mac_t mac) {
+void Interface::set_mac_address(mac_t mac) {
     m_mac_address = mac;
+}
+
+void Interface::configure(ipv4_address_t address, Subnet subnet, ipv4_address_t gateway) {
+    m_ipv4_address = address;
+    m_subnet_mask = subnet;
+    m_gateway = gateway;
+    m_ready = true;
 }
 
 void Interface::bind(InterfaceBinding* binding) {
@@ -60,14 +69,23 @@ void Interface::send(MaxOS::common::byte_span_t data) {
 
 }
 
-LibNet::address::mac_t Interface::get_mac() const {
+mac_t Interface::mac() const {
 
     return m_mac_address;
 
 }
 
-LibNet::address::ipv4_address_t Interface::get_ipv4_address() const {
+ipv4_address_t Interface::ipv4_address() const {
     return m_ipv4_address;
 }
+
+Subnet Interface::subnet() const {
+    return m_subnet_mask;
+}
+
+ipv4_address_t Interface::gateway() const {
+    return m_gateway;
+}
+
 
 

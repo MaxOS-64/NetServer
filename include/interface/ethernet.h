@@ -23,6 +23,8 @@ namespace NetServer::interface {
 
             void send(MaxOS::common::byte_span_t data) final;
             void on_data_received(MaxOS::common::byte_span_t data) final;
+
+            bool poll() final;
     };
 
 };
