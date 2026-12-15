@@ -87,5 +87,13 @@ ipv4_address_t Interface::gateway() const {
     return m_gateway;
 }
 
+bool Interface::is_ready() const {
+    return  m_ready;
+}
+
+bool Interface::poll() {
+    NOT_IMPLEMENTED;
+}
+
 
 

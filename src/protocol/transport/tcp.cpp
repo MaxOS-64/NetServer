@@ -206,10 +206,10 @@ void TransmissionControlProtocol::send_reset(TCPSocket* socket, tcp_header_t* me
     socket = socket != nullptr ? socket : new TCPSocket(this);
 
     // Ensure the socket is setup with the right addressing
-    socket->remote_port = message->src_port;
-    socket->remote_ip = host_to_network(source_ip.raw_address());
-    socket->local_port = message->dst_port;
-    socket->local_ip = host_to_network(destination_ip.raw_address());
+    socket->remote_port = network_to_host(message->src_port);
+    socket->remote_ip = source_ip.raw_address();
+    socket->local_port = network_to_host(message->dst_port);
+    socket->local_ip = destination_ip.raw_address();
 
     // Send the reste command
     socket->sequence_number = network_to_host(message->acknowledgement_number);
@@ -572,7 +572,7 @@ void TransmissionControlProtocol::send_tcp_packet(TCPSocket* socket, const uint8
     phdr->src_ip = host_to_network(socket->local_ip.raw_address());
     phdr->dst_ip = host_to_network(socket->remote_ip.raw_address());
     phdr->protocol = 0x0600;
-    phdr->total_length = ((total_length & 0x00FF) << 8) | ((total_length & 0xFF00) >> 8);
+    phdr->total_length = ((tcp_length & 0x00FF) << 8) | ((tcp_length & 0xFF00) >> 8);
 
     // Calculate the checksum
     msg->checksum = 0;

@@ -49,13 +49,15 @@ Resource* SocketResourceServer::get_resource(const string& name) {
 
     // Parse address
     auto parts = name.split("://");
-    ASSERT(parts.size() == 2, "Unable to parse socket type");
+    if (parts.size() != 2)
+        return nullptr;
 
     auto type = parts[0];
     auto address = parts[1];
 
     auto address_parts = address.split(":");
-    ASSERT(address_parts.size() == 2, "Unable to parse socket address");
+    if (address_parts.size() != 2)
+        return nullptr;
 
     auto ip = ipv4_address_t(address_parts[0]);
     auto port = port_t(address_parts[1].to_int());
@@ -84,19 +86,24 @@ Resource* SocketResourceServer::create_resource(const string& name, size_t flags
 
     // Parse address
     auto parts = name.split("://");
-    ASSERT(parts.size() == 2, "Unable to parse socket type");
+    if (parts.size() != 2)
+        return nullptr;
 
     auto type = parts[0];
     auto address = parts[1];
 
     auto address_parts = address.split(":");
-    ASSERT(address_parts.size() == 2, "Unable to parse socket address");
+    if (address_parts.size() != 2)
+        return nullptr;
 
     auto ip = ipv4_address_t(address_parts[0]);
     auto port = port_t(address_parts[1].to_int());
 
     // Get the device that will handle this address
-    auto interface = m_network->routing_table().lookup(ip)->interface;
+    auto route = m_network->routing_table().lookup(ip);
+    if (route == nullptr)
+        return nullptr;
+    auto interface = route->interface;
     auto net_stack = m_network->get_network_stack(interface);
 
     // Start the connection on the socket

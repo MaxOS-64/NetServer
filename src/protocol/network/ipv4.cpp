@@ -133,10 +133,22 @@ void InternetProtocolVersion4::send_ip_packet(ipv4_address_t destination, ip_pro
     // Fill buffer with payload
     memcpy(buffer + sizeof(ipv4_header_t), data, size);
 
-    // Find the address of the next destination for this packet
+    // Get where to send this packet
     const Route* route = m_router->lookup(destination);
+    if (route == nullptr) {
+        klog("IP: no route to host\n");
+        delete[] buffer;
+        return;
+    }
+
+    // Find the address of the next destination for this packet
     ipv4_address_t next_hop = route->gateway.is_unspecified() ? destination : route->gateway;
     mac_t mac = m_resolver->resolve(next_hop);
+    if (mac.raw_address() == 0) {
+        klog("IP: could not find the MAC of the next hop, dropping\n");
+        delete[] buffer;
+        return;
+    }
 
     // Send message
     m_protocol_provider->send_ethernet_frame(mac, m_handled_type, buffer, size + sizeof(ipv4_header_t));
@@ -165,9 +177,13 @@ bool InternetProtocolVersion4::recv_ip_packet(uint8_t* data, uint32_t size) {
         return false;
 
     // Prevent heart bleed attacks by not reading past the length of the message (ie dont trust user length))
-    uint32_t length = ip_message->total_length;
+    uint32_t length = network_to_host(ip_message->total_length);
     if (length > size)
         length = size;
+
+    uint32_t header_size = ip_message->header_length * 4;
+    if (header_size < sizeof(ipv4_header_t) || header_size > length)
+        return false;
 
     // Nothing to handle this
     auto handler_iterator = m_packet_handlers.find((ip_protocol_t)network_to_host(ip_message->protocol));
@@ -175,7 +191,7 @@ bool InternetProtocolVersion4::recv_ip_packet(uint8_t* data, uint32_t size) {
         return false;
 
     // Pass packet to upper layer
-    bool send_back = handler_iterator->second->handle_packet(network_to_host(ip_message->source_ip), ip_message->destination_ip, data + sizeof(ipv4_header_t), length - sizeof(ipv4_header_t));
+    bool send_back = handler_iterator->second->handle_packet(network_to_host(ip_message->source_ip), network_to_host(ip_message->destination_ip), data + header_size, length - header_size);
     klog("IP: Handled packet\n");
 
     if (!send_back)
@@ -214,16 +230,16 @@ uint16_t InternetProtocolVersion4::checksum(const uint16_t* data, uint32_t lengt
 
     // Add each 16-bit word in network byte order
     for (uint32_t i = 0; i + 1 < length_in_bytes; i += 2)
-        sum += ((data[i]) << 8) | data[i + 1];
+        sum += (uint32_t)((data[i]) << 8) | data[i + 1];
 
     // Handle an odd trailing byte
     if (length_in_bytes % 2)
-        sum += (data[length_in_bytes - 1]) << 8;
+        sum += (uint32_t)(data[length_in_bytes - 1]) << 8;
 
     // Fold overflow back into the lower 16 bits
     while (sum >> 16)
         sum = (sum & 0xFFFF) + (sum >> 16);
 
     // Invert and convert to network byte order
-    return host_to_network(~sum);
+    return host_to_network((uint16_t)~sum);
 }
