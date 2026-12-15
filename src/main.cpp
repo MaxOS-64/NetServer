@@ -106,7 +106,7 @@ extern "C" void _start(int argc, char* argv[]){
         bool did_network = network.poll();
 
         // Try register for events (need driver manager to start)
-        ns_driver_manager_event_handler.try_setup_self();
+        ns_driver_manager_event_handler.try_setup();
 
         // Check if there is anything to do
         bool did_work = did_main_server || did_event_server || did_resource || did_network;

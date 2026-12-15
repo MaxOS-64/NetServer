@@ -19,12 +19,19 @@ namespace NetServer::server {
         private:
             network::NetworkManager* m_network;
 
+            bool m_initial_scan_done = false;
+            MaxOS::common::Vector<MaxOS::string> m_registered_devices;
+
+            void register_device(const MaxOS::string& id);
+
         public:
 
             NSDriverManagerEventHanlder(network::NetworkManager* network);
             ~NSDriverManagerEventHanlder();
 
             void on_driver_ready(mstring id) override;
+
+            bool try_setup();
     };
 
 
