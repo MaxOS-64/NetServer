@@ -178,10 +178,17 @@ bool InternetProtocolVersion4::recv_ip_packet(uint8_t* data, uint32_t size) {
     // Prevent heart bleed attacks by not reading past the length of the message (ie dont trust user length))
     uint32_t length = network_to_host(ip_message->total_length);
     if (length > size)
-        length = size;
+        return false;
 
     uint32_t header_size = ip_message->header_length * 4;
     if (header_size < sizeof(ipv4_header_t) || header_size > length)
+        return false;
+
+    if (ip_message->version != 4)
+        return false;
+
+    // Corrupted
+    if (checksum((uint16_t*)data, header_size) != 0)
         return false;
 
     // Nothing to handle this
@@ -201,6 +208,7 @@ bool InternetProtocolVersion4::recv_ip_packet(uint8_t* data, uint32_t size) {
 
     // Reset the message state
     ip_message->time_to_live = 0x40;
+    ip_message->checksum = 0;
     ip_message->checksum = checksum((uint16_t*)ip_message, 4 * ip_message->header_length);
 
     return send_back;
