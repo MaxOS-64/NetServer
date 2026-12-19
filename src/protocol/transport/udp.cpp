@@ -87,7 +87,7 @@ int UDPSocket::recv(void* data, size_t size) {
     memcpy(data, buffer.data, length);
 
     delete buffer.data;
-    return size;
+    return length;
 }
 
 
@@ -280,7 +280,7 @@ UDPSocket* UserDatagramProtocol::listen(port_t port) {
 
     // Configure the socket
     socket->listening = true;
-    socket->local_port = m_free_port++;
+    socket->local_port = port;
     socket->local_ip = m_interface->ipv4_address();
 
     // Wait for client to connect

@@ -33,6 +33,16 @@ using namespace NetServer::server;
 using namespace LibNet;
 using namespace LibNet::address;
 
+// TODO:
+// - IPv4: frag, recv chck, rcv ver len valid, ttl, broad/multi cast
+// - ICMP: more messages
+// - DHCP
+// - DNS
+// - UDP: check val, len validation
+// - TCP: retransmission, ooo bufferin, dupes, sliding recv, cogest control, window mgmg, mss nego, multi connection, accpt queue
+// - ARP: cache expirey/refresh
+//
+
 static void test(NetworkManager& network) {
 
     static int stage = 0;

@@ -67,7 +67,7 @@ bool InternetControlMessageProtocol::handle_packet(ipv4_address_t source, ipv4_a
             // Create a response
             icmp -> type = (uint8_t)ICMPType::ECHO_REPLY;
             icmp -> checksum = 0;
-            icmp -> checksum = InternetProtocolVersion4::checksum((uint16_t*) &icmp, sizeof(icmp_header_t));
+            icmp -> checksum = InternetProtocolVersion4::checksum((uint16_t*)icmp, sizeof(icmp_header_t));
 
             // Send data back
             return true;
