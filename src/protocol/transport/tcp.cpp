@@ -426,8 +426,6 @@ bool TransmissionControlProtocol::handle_packet(ipv4_address_t source_ip, ipv4_a
 
 bool TransmissionControlProtocol::recv_tcp_packet(ipv4_address_t source_ip, ipv4_address_t destination_ip, uint8_t* data, uint32_t size) {
 
-    klog("TCP: Handling TCP message\n");
-
     // Cant be a tcp packet
     if (size < MIN_TCP_PACKET_LEN)
         return false;
@@ -571,7 +569,8 @@ void TransmissionControlProtocol::send_tcp_packet(TCPSocket* socket, const uint8
     // Set the pseudo header
     phdr->src_ip = host_to_network(socket->local_ip.raw_address());
     phdr->dst_ip = host_to_network(socket->remote_ip.raw_address());
-    phdr->protocol = 0x0600;
+    phdr->zero = 0;
+    phdr->protocol = 6;
     phdr->total_length = ((tcp_length & 0x00FF) << 8) | ((tcp_length & 0xFF00) >> 8);
 
     // Calculate the checksum

@@ -118,7 +118,7 @@ void InternetProtocolVersion4::send_ip_packet(ipv4_address_t destination, ip_pro
     message->version = 4;
     message->header_length = sizeof(ipv4_header_t) / 4;
     message->type_of_service = 0;
-    message->total_length = host_to_network(size + sizeof(ipv4_header_t));
+    message->total_length = host_to_network((uint16_t)(size + sizeof(ipv4_header_t)));
     message->identifier = 0x100;
     message->flags_and_offset = 0x0040;
     message->time_to_live = 0x40;
@@ -164,7 +164,6 @@ void InternetProtocolVersion4::send_ip_packet(ipv4_address_t destination, ip_pro
  * @todo errors with droppping packets
  */
 bool InternetProtocolVersion4::recv_ip_packet(uint8_t* data, uint32_t size) {
-    klog("IP: Handling packet\n");
 
     // Cant be a ipv4 packet
     if (size < sizeof(ipv4_header_t))
@@ -192,8 +191,6 @@ bool InternetProtocolVersion4::recv_ip_packet(uint8_t* data, uint32_t size) {
 
     // Pass packet to upper layer
     bool send_back = handler_iterator->second->handle_packet(network_to_host(ip_message->source_ip), network_to_host(ip_message->destination_ip), data + header_size, length - header_size);
-    klog("IP: Handled packet\n");
-
     if (!send_back)
         return false;
 
@@ -226,15 +223,16 @@ void InternetProtocolVersion4::remove_handler(IPV4PacketHandler* handler) {
  */
 uint16_t InternetProtocolVersion4::checksum(const uint16_t* data, uint32_t length_in_bytes) {
 
+    const uint8_t* bytes = (const uint8_t*) data;
     uint32_t sum = 0;
 
     // Add each 16-bit word in network byte order
     for (uint32_t i = 0; i + 1 < length_in_bytes; i += 2)
-        sum += (uint32_t)((data[i]) << 8) | data[i + 1];
+        sum += (uint32_t)((bytes[i] << 8) | bytes[i + 1]);
 
     // Handle an odd trailing byte
     if (length_in_bytes % 2)
-        sum += (uint32_t)(data[length_in_bytes - 1]) << 8;
+        sum += (uint32_t)(bytes[length_in_bytes - 1]) << 8;
 
     // Fold overflow back into the lower 16 bits
     while (sum >> 16)
