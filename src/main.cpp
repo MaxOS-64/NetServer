@@ -46,7 +46,7 @@ static void test(NetworkManager& network) {
         case 0: {
 
             mac_t mac = stack->arp()->resolve(ipv4_address_t(10, 0, 2, 2));
-            klog("TEST: 10.0.2.2 is at mac high=0x%x low=0x%x, shoiuld be 52:55:0a:00:02:02\n", (uint32_t)(mac.raw_address() >> 32), (uint32_t)(mac.raw_address() & 0xFFFFFFFF));
+            klog("TEST: 10.0.2.2 is at mac %s, shoiuld be 52:55:0a:00:02:02\n", mac.to_string().c_str());
 
             stage = mac.raw_address() != 0 ? 1 : -1;
             break;

@@ -13,6 +13,7 @@ using namespace LibNet::address;
 InterfaceBinding::InterfaceBinding(Interface* interface)
 : m_interface(interface)
 {
+    m_interface->bind(this);
 }
 
 InterfaceBinding::~InterfaceBinding() = default;

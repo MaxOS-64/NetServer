@@ -94,7 +94,6 @@ EthernetFrameProtocol::~EthernetFrameProtocol() = default;
  * @param size the size of the payload
  */
 void EthernetFrameProtocol::send_ethernet_frame(mac_t destination_mac, ethernet_frame_type_t frame_type, uint8_t* data, uint32_t size){
-    klog("EFH: Sending frame...\n");
 
     // Allocate memory for the buffer
     auto* buffer =  new uint8_t[size + sizeof(ethernet_frame_header_t)];
@@ -111,8 +110,6 @@ void EthernetFrameProtocol::send_ethernet_frame(mac_t destination_mac, ethernet_
 
     // Send the data via the backend
     send({buffer, size + sizeof(ethernet_frame_header_t)});
-    klog("EFH: Sent\n");
-
     delete[] buffer;
 }
 
@@ -126,9 +123,6 @@ void EthernetFrameProtocol::send_ethernet_frame(mac_t destination_mac, ethernet_
  * @todo Future debugging me: the override is not being called in derived classes
  */
 bool EthernetFrameProtocol::recv_ethernet_frame(uint8_t* buffer, uint32_t size) {
-
-	klog("EFH: Data received\n");
-
 
 	//Check if the size is big enough to contain an ethernet frame
 	if(size < sizeof(EthernetFrameHeader))
@@ -156,8 +150,6 @@ bool EthernetFrameProtocol::recv_ethernet_frame(uint8_t* buffer, uint32_t size) 
 	}
 
 	if(send_back) {
-
-		klog("EFH: Sending back\n");
 
 	    // Update the packt to be directed back to the sender
 		frame->destination_mac = frame->source_mac;

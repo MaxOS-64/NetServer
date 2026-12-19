@@ -46,7 +46,7 @@ bool EthernetInterface::poll() {
         // @todo DHCP, currently QEMU user network
         configure(ipv4_address_t(10, 0, 2, 15), Subnet(ipv4_address_t(10, 0, 2, 0), 24), ipv4_address_t(10, 0, 2, 2));
 
-        klog("Ethernet interface ready: mac=0x%x\n", (uint32_t)mac().raw_address());
+        klog("Ethernet interface ready: mac %s\n", mac().to_string().c_str());
         return true;
     }
 
