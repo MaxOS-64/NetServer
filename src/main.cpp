@@ -34,7 +34,6 @@ using namespace LibNet;
 using namespace LibNet::address;
 
 // TODO:
-// - IPv4: frag, ttl, broad/multi cast
 // - ICMP: more messages
 // - DHCP
 // - DNS

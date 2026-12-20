@@ -18,6 +18,7 @@ using namespace LibNet::protocol::link;
 using namespace LibNet::protocol::network;
 using namespace LibNet::address;
 using namespace NetServer;
+using namespace NetServer::interface;
 using namespace NetServer::network;
 using namespace NetServer::protocol;
 using namespace NetServer::protocol::network;
@@ -96,7 +97,6 @@ bool InternetProtocolVersion4::handle_packet(uint8_t* ethernetframe_payload, uin
     return recv_ip_packet(ethernetframe_payload, size);
 }
 
-
 /**
  * @brief Sends an IP packet.
  *
@@ -133,25 +133,11 @@ void InternetProtocolVersion4::send_ip_packet(ipv4_address_t destination, ip_pro
     // Fill buffer with payload
     memcpy(buffer + sizeof(ipv4_header_t), data, size);
 
-    // Get where to send this packet
-    const Route* route = m_router->lookup(destination);
-    if (route == nullptr) {
-        klog("IP: no route to host\n");
-        delete[] buffer;
-        return;
-    }
-
-    // Find the address of the next destination for this packet
-    ipv4_address_t next_hop = route->gateway.is_unspecified() ? destination : route->gateway;
-    mac_t mac = m_resolver->resolve(next_hop);
-    if (mac.raw_address() == 0) {
-        klog("IP: could not find the MAC of the next hop, dropping\n");
-        delete[] buffer;
-        return;
-    }
-
     // Send message
-    m_protocol_provider->send_ethernet_frame(mac, m_handled_type, buffer, size + sizeof(ipv4_header_t));
+    mac_t mac = resolve_dest(destination);
+    if (mac.raw_address() != 0)
+        m_protocol_provider->send_ethernet_frame(mac, m_handled_type, buffer, size + sizeof(ipv4_header_t));
+
     delete[] buffer;
 }
 
@@ -171,8 +157,12 @@ bool InternetProtocolVersion4::recv_ip_packet(uint8_t* data, uint32_t size) {
 
     auto* ip_message = (ipv4_header_t*)data;
 
+
+    ipv4_address_t destination = network_to_host(ip_message->destination_ip);
+    bool broadcast = is_broadcast(destination, m_interface);
+
     // Not for this device
-    if (ip_message->destination_ip != host_to_network(m_interface->ipv4_address().raw_address()))
+    if (destination != m_interface->ipv4_address() && !broadcast)
         return false;
 
     // Prevent heart bleed attacks by not reading past the length of the message (ie dont trust user length))
@@ -187,8 +177,19 @@ bool InternetProtocolVersion4::recv_ip_packet(uint8_t* data, uint32_t size) {
     if (ip_message->version != 4)
         return false;
 
+    if (ip_message->time_to_live == 0)
+        return false;
+
     // Corrupted
     if (checksum((uint16_t*)data, header_size) != 0)
+        return false;
+
+    uint16_t fragment = network_to_host(ip_message->flags_and_offset);
+    bool more_fragments = fragment & 0x2000;
+    uint16_t fragment_offset = fragment & 0x1FFF;
+
+    // cbf supporting fragments
+    if (more_fragments || fragment_offset != 0)
         return false;
 
     // Nothing to handle this
@@ -207,7 +208,7 @@ bool InternetProtocolVersion4::recv_ip_packet(uint8_t* data, uint32_t size) {
     ip_message->source_ip = source;
 
     // Reset the message state
-    ip_message->time_to_live = 0x40;
+    ip_message->time_to_live = IPV4_DEFAULT_TTL;
     ip_message->checksum = 0;
     ip_message->checksum = checksum((uint16_t*)ip_message, 4 * ip_message->header_length);
 
@@ -248,4 +249,50 @@ uint16_t InternetProtocolVersion4::checksum(const uint16_t* data, uint32_t lengt
 
     // Invert and convert to network byte order
     return host_to_network((uint16_t)~sum);
+}
+
+
+bool is_ipv4_broadcast(ipv4_address_t address, Interface* network_interface) {
+
+    // Limited broadcast
+    if (address.raw_address() == 0xFFFFFFFF)
+        return true;
+
+    auto subnet = network_interface->subnet();
+    uint8_t prefix = subnet.prefix_length();
+
+    // No broadcast address on the network
+    if (prefix >= 31)
+        return false;
+
+    uint32_t mask = prefix == 0 ? 0 : 0xFFFFFFFFu << (32 - prefix);
+
+    uint32_t network = subnet.address().raw_address() & mask;
+    uint32_t broadcast = network | ~mask;
+
+    return address.raw_address() == broadcast;
+}
+
+
+mac_t InternetProtocolVersion4::resolve_dest(ipv4_address_t destination){
+
+    if (is_broadcast(destination, m_interface))
+        return BROADCAST_MAC;
+
+    const Route* route = m_router->lookup(destination);
+    if (route == nullptr) {
+        klog("IP: no route to host\n");
+        return 0;
+    }
+
+    // Find the address of the next destination for this packet
+    ipv4_address_t next_hop = route->gateway.is_unspecified() ? destination : route->gateway;
+    mac_t mac = m_resolver->resolve(next_hop);
+
+    if (mac.raw_address() == 0) {
+        klog("IP: could not find the MAC of the next hop, dropping\n");
+        return 0;
+    }
+
+    return mac;
 }

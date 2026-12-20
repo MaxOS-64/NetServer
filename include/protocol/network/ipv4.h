@@ -18,6 +18,7 @@
 
 namespace NetServer::protocol::network {
 
+    constexpr uint8_t IPV4_DEFAULT_TTL = 64;
 
     class InternetProtocolVersion4;
 
@@ -63,14 +64,17 @@ namespace NetServer::protocol::network {
 			~InternetProtocolVersion4();
 
 			bool handle_packet(uint8_t* ethernetframe_payload, uint32_t size) final;
+        LibNet::address::mac_t resolve_dest(LibNet::address::ipv4_address_t destination);
 
-            void send_ip_packet(LibNet::address::ipv4_address_t dst_ip_be, LibNet::protocol::network::ip_protocol_t protocol, const uint8_t* data, uint32_t size);
+        void send_ip_packet(LibNet::address::ipv4_address_t dst_ip_be, LibNet::protocol::network::ip_protocol_t protocol, const uint8_t* data, uint32_t size);
             bool recv_ip_packet(uint8_t* data, uint32_t size);
 
 			void add_handler(IPV4PacketHandler* handler);
 			void remove_handler(IPV4PacketHandler* handler);
 
             static uint16_t checksum(const uint16_t* data, uint32_t length_in_bytes);
+
+	        bool is_broadcast(LibNet::address::ipv4_address_t address, interface::Interface* interface);
 	};
 }
 

@@ -200,7 +200,21 @@ void UserDatagramProtocol::recv_udp_packet(ipv4_address_t source_ip, ipv4_addres
     for (auto& current_socket : m_connected_sockets) {
 
         // Not addressed to this socket
-        if (current_socket->local_port.raw_port() != network_to_host(local_port) || current_socket->local_ip != destination_ip)
+        if (current_socket->local_port.raw_port() != network_to_host(local_port))
+            continue;
+
+        if (m_protocol_provider->is_broadcast(destination_ip, m_interface)) {
+
+            if (!current_socket->listening)
+                continue;
+
+            // Dont fall through and mark as connected to the broadcast address
+            socket = current_socket;
+            break;
+        }
+
+        // Not addressed to this device
+        if (current_socket->local_ip != destination_ip)
             continue;
 
         // Socket waiting for connection
