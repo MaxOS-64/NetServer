@@ -10,12 +10,12 @@
 #define NETSERVER_PROTOCOL_TRANSPORT_UDP_H
 
 #include <cstdint>
-#include <protocol/network/ipv4.h>
 #include <libcommon/mem.h>
 #include <libnet/protocol/transport/udp.h>
 #include <libnet/address/port.h>
-
-#include "libnet/socket.h"
+#include <libnet/socket.h>
+#include <protocol/network/icmp.h>
+#include <protocol/network/ipv4.h>
 
 namespace NetServer::protocol::transport {
 
@@ -95,10 +95,11 @@ namespace NetServer::protocol::transport {
             UserDatagramProtocol(interface::Interface* interface, network::InternetProtocolVersion4* protocol_backend);
             ~UserDatagramProtocol();
 
-            bool handle_packet(LibNet::address::ipv4_address_t source, LibNet::address::ipv4_address_t destination, uint8_t* internetprotocol_payload, uint32_t size) final;
+            void handle_icmp_error(uint8_t type, uint8_t code, const uint8_t data[4], const uint8_t* original_packet, uint32_t original_size) final;
+            bool handle_packet(LibNet::protocol::network::ipv4_packet_t packet) final;
 
             void send_udp_packet(UDPSocket* socket, const uint8_t* data, uint16_t size);
-            void recv_udp_packet(LibNet::address::ipv4_address_t source, LibNet::address::ipv4_address_t destination, uint8_t* internetprotocol_payload, uint32_t size);
+            void recv_udp_packet(LibNet::protocol::network::ipv4_packet_t packet);
 
             UDPSocket* connect(const MaxOS::string& address);
             UDPSocket* connect(LibNet::address::ipv4_address_t ip, LibNet::address::port_t port);

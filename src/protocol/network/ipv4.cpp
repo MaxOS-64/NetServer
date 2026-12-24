@@ -8,6 +8,8 @@
 
 #include <protocol/network/ipv4.h>
 
+#include "protocol/network/icmp.h"
+
 
 using namespace MaxOS;
 using namespace MaxOS::common;
@@ -60,11 +62,14 @@ void IPV4PacketHandler::send(ipv4_address_t destination_ip, uint8_t* payload_dat
  * @param size The size of the IP packet.
  * @return True if the packet was handled, false otherwise.
  */
-bool IPV4PacketHandler::handle_packet(ipv4_address_t source, ipv4_address_t destination, uint8_t* internetprotocol_payload, uint32_t size) {
+bool IPV4PacketHandler::handle_packet(ipv4_packet_t packet) {
 
     return false;
 }
 
+void IPV4PacketHandler::handle_icmp_error(uint8_t type, uint8_t code, const uint8_t data[4], const uint8_t* original_packet, uint32_t original_size) {
+
+}
 
 /**
  * @brief Construct a new Internet Protocol Handler object
@@ -75,7 +80,7 @@ bool IPV4PacketHandler::handle_packet(ipv4_address_t source, ipv4_address_t dest
  * @param subnet_mask The subnet mask.
  * @param error_messages Where to write error messages.
  */
-InternetProtocolVersion4::InternetProtocolVersion4(interface::Interface* interface, link::EthernetFrameProtocol* protocol_provider, IPV4AddressResolver* resolver, RoutingTable* router) :
+InternetProtocolVersion4::InternetProtocolVersion4(Interface* interface, link::EthernetFrameProtocol* protocol_provider, IPV4AddressResolver* resolver, RoutingTable* router) :
     EthernetFramePacketHandler(protocol_provider, EthernetFrameType::IPv4),
     m_interface(interface),
     m_resolver(resolver),
@@ -157,9 +162,9 @@ bool InternetProtocolVersion4::recv_ip_packet(uint8_t* data, uint32_t size) {
 
     auto* ip_message = (ipv4_header_t*)data;
 
-
+    ipv4_address_t source = network_to_host(ip_message->source_ip);
     ipv4_address_t destination = network_to_host(ip_message->destination_ip);
-    bool broadcast = is_broadcast(destination, m_interface);
+    bool broadcast = is_broadcast(destination);
 
     // Not for this device
     if (destination != m_interface->ipv4_address() && !broadcast)
@@ -184,28 +189,38 @@ bool InternetProtocolVersion4::recv_ip_packet(uint8_t* data, uint32_t size) {
     if (checksum((uint16_t*)data, header_size) != 0)
         return false;
 
-    uint16_t fragment = network_to_host(ip_message->flags_and_offset);
-    bool more_fragments = fragment & 0x2000;
-    uint16_t fragment_offset = fragment & 0x1FFF;
 
-    // cbf supporting fragments
-    if (more_fragments || fragment_offset != 0)
-        return false;
+    ipv4_packet_t packet = {
+        source,
+        destination,
+
+        data,
+        length,
+
+        data + header_size,
+         length - header_size,
+
+        is_broadcast(destination)
+
+    };
 
     // Nothing to handle this
     auto handler_iterator = m_packet_handlers.find((ip_protocol_t)network_to_host(ip_message->protocol));
-    if (handler_iterator == m_packet_handlers.end() || handler_iterator->second == nullptr)
+    if (handler_iterator == m_packet_handlers.end() || handler_iterator->second == nullptr) {
+
+        m_icmp->send_error(packet, ICMPUnreachableCode::PROTOCOL_UNREACHABLE);
         return false;
 
+    }
+
     // Pass packet to upper layer
-    bool send_back = handler_iterator->second->handle_packet(network_to_host(ip_message->source_ip), network_to_host(ip_message->destination_ip), data + header_size, length - header_size);
+    bool send_back = handler_iterator->second->handle_packet(packet);
     if (!send_back)
         return false;
 
     // Reverse addressing to send back to the sender
-    uint32_t source = ip_message->destination_ip;
     ip_message->destination_ip = ip_message->source_ip;
-    ip_message->source_ip = source;
+    ip_message->source_ip = host_to_network(destination.raw_address());
 
     // Reset the message state
     ip_message->time_to_live = IPV4_DEFAULT_TTL;
@@ -221,6 +236,10 @@ void InternetProtocolVersion4::add_handler(IPV4PacketHandler* handler) {
 
 void InternetProtocolVersion4::remove_handler(IPV4PacketHandler* handler) {
     m_packet_handlers.erase(handler->m_handled_protocol);
+}
+
+uint16_t InternetProtocolVersion4::checksum(ipv4_packet_t packet) {
+    return checksum((uint16_t*)packet.payload, packet.payload_size);
 }
 
 /**
@@ -251,8 +270,13 @@ uint16_t InternetProtocolVersion4::checksum(const uint16_t* data, uint32_t lengt
     return host_to_network((uint16_t)~sum);
 }
 
+bool InternetProtocolVersion4::is_broadcast(ipv4_address_t address) {
 
-bool is_ipv4_broadcast(ipv4_address_t address, Interface* network_interface) {
+    return is_broadcast(address, m_interface);
+
+}
+
+bool InternetProtocolVersion4::is_broadcast(ipv4_address_t address, Interface* network_interface) {
 
     // Limited broadcast
     if (address.raw_address() == 0xFFFFFFFF)
@@ -276,7 +300,7 @@ bool is_ipv4_broadcast(ipv4_address_t address, Interface* network_interface) {
 
 mac_t InternetProtocolVersion4::resolve_dest(ipv4_address_t destination){
 
-    if (is_broadcast(destination, m_interface))
+    if (is_broadcast(destination))
         return BROADCAST_MAC;
 
     const Route* route = m_router->lookup(destination);
@@ -295,4 +319,24 @@ mac_t InternetProtocolVersion4::resolve_dest(ipv4_address_t destination){
     }
 
     return mac;
+}
+
+InternetControlMessageProtocol* InternetProtocolVersion4::icmp() {
+    return m_icmp;
+}
+
+void InternetProtocolVersion4::set_icmp(InternetControlMessageProtocol* icmp) {
+    m_icmp = icmp;
+}
+
+void InternetProtocolVersion4::dispatch_icmp_error(uint8_t type, uint8_t code, const uint8_t data[4], const uint8_t* original_packet, uint32_t original_size) {
+
+    // todo: Ensure valid packet
+    auto* ip_message = (ipv4_header_t*)original_packet;
+
+    // Raise to protocol handler
+    auto handler_iterator = m_packet_handlers.find((ip_protocol_t)network_to_host(ip_message->protocol));
+    if (handler_iterator != m_packet_handlers.end())
+        handler_iterator->second->handle_icmp_error(type, code, data, original_packet, original_size);
+
 }

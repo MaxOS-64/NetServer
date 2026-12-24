@@ -112,7 +112,7 @@ namespace NetServer::protocol::transport {
             TransmissionControlProtocol(interface::Interface* interface, network::InternetProtocolVersion4* protocol_provider);
             ~TransmissionControlProtocol();
 
-            bool handle_packet(LibNet::address::ipv4_address_t source_ip, LibNet::address::ipv4_address_t destination_ip, uint8_t* internetprotocol_payload, uint32_t size) override;
+            bool handle_packet(LibNet::protocol::network::ipv4_packet_t packet) final;
 
             void send_tcp_packet(TCPSocket* socket, const uint8_t* data, uint16_t size, uint16_t flags = 0);
             bool recv_tcp_packet(LibNet::address::ipv4_address_t source, LibNet::address::ipv4_address_t destination, uint8_t* internetprotocol_payload, uint32_t size);

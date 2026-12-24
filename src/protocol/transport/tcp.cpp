@@ -419,9 +419,9 @@ bool TransmissionControlProtocol::handle_fin(TCPSocket* socket, tcp_header_t* me
  * @param size The size of the payload
  * @return True if data is to be sent back or false if not
  */
-bool TransmissionControlProtocol::handle_packet(ipv4_address_t source_ip, ipv4_address_t destination_ip, uint8_t* internetprotocol_payload, uint32_t size) {
+bool TransmissionControlProtocol::handle_packet(ipv4_packet_t packet) {
 
-    return recv_tcp_packet(source_ip, destination_ip, internetprotocol_payload, size);
+    return recv_tcp_packet(packet.source, packet.destination, packet.payload, packet.payload_size);
 }
 
 bool TransmissionControlProtocol::recv_tcp_packet(ipv4_address_t source_ip, ipv4_address_t destination_ip, uint8_t* data, uint32_t size) {

@@ -8,6 +8,7 @@
 
 #include <protocol/transport/udp.h>
 
+
 using namespace MaxOS;
 using namespace MaxOS::common;
 using namespace MaxOS::KPI;
@@ -135,6 +136,9 @@ UserDatagramProtocol::UserDatagramProtocol(Interface* interface, network::Intern
 
 UserDatagramProtocol::~UserDatagramProtocol() = default;
 
+void UserDatagramProtocol::handle_icmp_error(uint8_t type, uint8_t code, const uint8_t data[4], const uint8_t* original_packet, uint32_t original_size) {
+}
+
 /**
  * @brief Handle the recivement of an UDP packet
  *
@@ -144,9 +148,9 @@ UserDatagramProtocol::~UserDatagramProtocol() = default;
  * @param size The size of the UDP payload
  * @return True if the packet is to be sent back to the sender
  */
-bool UserDatagramProtocol::handle_packet(ipv4_address_t source, ipv4_address_t destination, uint8_t* internetprotocol_payload, uint32_t size) {
+bool UserDatagramProtocol::handle_packet(ipv4_packet_t packet) {
 
-    recv_udp_packet(source, destination, internetprotocol_payload, size);
+    recv_udp_packet(packet);
 
     // UDP doesnt return packets
     return false;
@@ -185,13 +189,13 @@ void UserDatagramProtocol::send_udp_packet(UDPSocket* socket, const uint8_t* dat
 }
 
 
-void UserDatagramProtocol::recv_udp_packet(ipv4_address_t source_ip, ipv4_address_t destination_ip, uint8_t* internetprotocol_payload, uint32_t size) {
+void UserDatagramProtocol::recv_udp_packet(ipv4_packet_t packet) {
 
     // Cant be a UDP packet
-    if (size < sizeof(udp_header_t))
+    if (packet.payload_size < sizeof(udp_header_t))
         return;
 
-    auto* header = (udp_header_t*)internetprotocol_payload;
+    auto* header = (udp_header_t*)packet.payload;
     uint16_t local_port = header->destination_port;
     uint16_t remote_port = header->source_port;
 
@@ -203,7 +207,7 @@ void UserDatagramProtocol::recv_udp_packet(ipv4_address_t source_ip, ipv4_addres
         if (current_socket->local_port.raw_port() != network_to_host(local_port))
             continue;
 
-        if (m_protocol_provider->is_broadcast(destination_ip, m_interface)) {
+        if (m_protocol_provider->is_broadcast(packet.destination, m_interface)) {
 
             if (!current_socket->listening)
                 continue;
@@ -214,28 +218,30 @@ void UserDatagramProtocol::recv_udp_packet(ipv4_address_t source_ip, ipv4_addres
         }
 
         // Not addressed to this device
-        if (current_socket->local_ip != destination_ip)
+        if (current_socket->local_ip != packet.destination)
             continue;
 
         // Socket waiting for connection
         if (current_socket->listening) {
             socket = current_socket;
-            handle_new_connection(socket, source_ip, network_to_host(remote_port));
+            handle_new_connection(socket, packet.source, network_to_host(remote_port));
             break;
         }
 
         // This socket is connected to a different peer
-        if (current_socket->remote_port.raw_port() != network_to_host(remote_port) || current_socket->remote_ip != source_ip)
+        if (current_socket->remote_port.raw_port() != network_to_host(remote_port) || current_socket->remote_ip != packet.source)
             continue;
 
         socket = current_socket;
     }
 
     // No socket to handle connection
-    if (socket == nullptr)
+    if (socket == nullptr) {
+        m_protocol_provider->icmp()->send_error(packet, ICMPUnreachableCode::PORT_UNREACHABLE);
         return;
+    }
 
-    socket->handle_udp_payload(internetprotocol_payload + sizeof(udp_header_t), size - sizeof(udp_header_t));
+    socket->handle_udp_payload(packet.payload + sizeof(udp_header_t), packet.payload_size - sizeof(udp_header_t));
 }
 
 
