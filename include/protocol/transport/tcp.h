@@ -33,9 +33,11 @@ namespace NetServer::protocol::transport {
             TCPPacketHandler();
             ~TCPPacketHandler();
 
-            virtual void handle_packet(TCPSocket* socket, uint8_t* data, uint16_t size);
             virtual void on_connected(TCPSocket* socket);
             virtual void on_disconnected(TCPSocket* socket);
+
+            virtual void handle_packet(TCPSocket* socket, uint8_t* data, uint16_t size);
+            virtual void handle_icmp_error(TCPSocket* socket, uint8_t type, uint8_t code, const uint8_t data[4]);
     };
 
     /**
@@ -113,6 +115,7 @@ namespace NetServer::protocol::transport {
             ~TransmissionControlProtocol();
 
             bool handle_packet(LibNet::protocol::network::ipv4_packet_t packet) final;
+            void handle_icmp_error(uint8_t type, uint8_t code, const uint8_t data[4], const uint8_t* original_packet, uint32_t original_size) final;
 
             void send_tcp_packet(TCPSocket* socket, const uint8_t* data, uint16_t size, uint16_t flags = 0);
             bool recv_tcp_packet(LibNet::address::ipv4_address_t source, LibNet::address::ipv4_address_t destination, uint8_t* internetprotocol_payload, uint32_t size);

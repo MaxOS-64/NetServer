@@ -331,12 +331,24 @@ void InternetProtocolVersion4::set_icmp(InternetControlMessageProtocol* icmp) {
 
 void InternetProtocolVersion4::dispatch_icmp_error(uint8_t type, uint8_t code, const uint8_t data[4], const uint8_t* original_packet, uint32_t original_size) {
 
-    // todo: Ensure valid packet
-    auto* ip_message = (ipv4_header_t*)original_packet;
+    // Cant contain a ICMP error
+    if (original_packet == nullptr || original_size < sizeof(ipv4_header_t))
+        return;
+
+    auto* ip_message = (const ipv4_header_t*)original_packet;
+    uint32_t header_size = ip_message->header_length * 4;
+
+    // Wrong protocol
+    if (ip_message->version != 4)
+        return;
+
+    // Out of bounds
+    if (header_size < sizeof(ipv4_header_t) || header_size > original_size)
+        return;
 
     // Raise to protocol handler
     auto handler_iterator = m_packet_handlers.find((ip_protocol_t)network_to_host(ip_message->protocol));
-    if (handler_iterator != m_packet_handlers.end())
+    if (handler_iterator->second != nullptr && handler_iterator != m_packet_handlers.end())
         handler_iterator->second->handle_icmp_error(type, code, data, original_packet, original_size);
 
 }

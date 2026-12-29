@@ -39,6 +39,9 @@ void TCPPacketHandler::handle_packet(TCPSocket* socket, uint8_t* data, uint16_t 
 
 }
 
+void TCPPacketHandler::handle_icmp_error(TCPSocket* socket, uint8_t type, uint8_t code, const uint8_t data[4]) {
+}
+
 /**
  * @brief Handle a new TCP connection on the socket
  *
@@ -422,6 +425,50 @@ bool TransmissionControlProtocol::handle_fin(TCPSocket* socket, tcp_header_t* me
 bool TransmissionControlProtocol::handle_packet(ipv4_packet_t packet) {
 
     return recv_tcp_packet(packet.source, packet.destination, packet.payload, packet.payload_size);
+}
+
+void TransmissionControlProtocol::handle_icmp_error(uint8_t type, uint8_t code, const uint8_t data[4], const uint8_t* original_packet, uint32_t original_size) {
+
+    // Cant contain a IPv4 packet
+    if (original_packet == nullptr || original_size < sizeof(ipv4_header_t))
+        return;
+
+    auto* ip = (const ipv4_header_t*)original_packet;
+    uint32_t header_size = ip->header_length * 4;
+
+    // Wrong protocol
+    if (ip->version != 4 || ip->protocol != InternetProtocolType::TCP)
+        return;
+
+    // Need at least the first 8 bytes of the original TCP segment
+    if (header_size < sizeof(ipv4_header_t) || header_size > original_size || original_size - header_size < sizeof(uint32_t) * 2)
+        return;
+
+    auto* tcp = (const tcp_header_t*)(original_packet + header_size);
+
+    // Parse the original packet
+    auto local_ip = ipv4_address_t(network_to_host(ip->source_ip));
+    auto remote_ip = ipv4_address_t(network_to_host(ip->destination_ip));
+
+    uint16_t local_port = network_to_host(tcp->src_port);
+    uint16_t remote_port = network_to_host(tcp->dst_port);
+
+    // Find the socket that originally sent the packet
+    for (auto& socket : m_connected_sockets) {
+
+        // Not handling connections
+        if (socket->state == TCPSocketState::LISTEN)
+            continue;
+
+        // Not addressed to this socket
+        if (socket->local_ip != local_ip || socket->remote_ip != remote_ip || socket->local_port.raw_port() != local_port || socket->remote_port.raw_port() != remote_port)
+            continue;
+
+        for (const auto& handler : socket->m_packet_handlers)
+            handler->handle_icmp_error(socket, type, code, data);
+
+        return;
+    }
 }
 
 bool TransmissionControlProtocol::recv_tcp_packet(ipv4_address_t source_ip, ipv4_address_t destination_ip, uint8_t* data, uint32_t size) {
