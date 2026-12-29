@@ -33,6 +33,7 @@ namespace NetServer::protocol::transport {
             ~UDPPacketHandler();
 
             virtual void handle_packet(UDPSocket* socket, uint8_t* data, uint16_t size);
+            virtual void handle_icmp_error(UDPSocket* socket, uint8_t type, uint8_t code, const uint8_t data[4]);
     };
 
     /**

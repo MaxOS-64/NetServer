@@ -20,6 +20,7 @@ using namespace LibNet::address;
 using namespace NetServer;
 using namespace NetServer::interface;
 using namespace NetServer::protocol;
+using namespace NetServer::protocol::network;
 using namespace NetServer::protocol::transport;
 
 
@@ -35,6 +36,9 @@ UDPPacketHandler::~UDPPacketHandler() = default;
  * @param size The size of the data received
  */
 void UDPPacketHandler::handle_packet(UDPSocket* socket, uint8_t* data, uint16_t size) {
+}
+
+void UDPPacketHandler::handle_icmp_error(UDPSocket* socket, uint8_t type, uint8_t code, const uint8_t data[4]) {
 }
 
 
@@ -137,6 +141,47 @@ UserDatagramProtocol::UserDatagramProtocol(Interface* interface, network::Intern
 UserDatagramProtocol::~UserDatagramProtocol() = default;
 
 void UserDatagramProtocol::handle_icmp_error(uint8_t type, uint8_t code, const uint8_t data[4], const uint8_t* original_packet, uint32_t original_size) {
+
+    // Cant contain a IPv4 packet
+    if (original_packet == nullptr || original_size < sizeof(ipv4_header_t))
+        return;
+
+    auto* ip = (const ipv4_header_t*)original_packet;
+    uint32_t header_size = ip->header_length * 4;
+
+    // Wrong protocol
+    if (ip->version != 4 || ip->protocol != InternetProtocolType::UDP)
+        return;
+
+    // Cant contain a udp packet
+    if (header_size < sizeof(ipv4_header_t) || header_size > original_size || original_size - header_size < sizeof(udp_header_t))
+        return;
+
+    auto* udp = (const udp_header_t*)(original_packet + header_size);
+
+    // Parse the packet
+    auto local_ip = ipv4_address_t(network_to_host(ip->source_ip));
+    auto remote_ip = ipv4_address_t(network_to_host(ip->destination_ip));
+
+    uint16_t local_port = network_to_host(udp->source_port);
+    uint16_t remote_port = network_to_host(udp->destination_port);
+
+    // Find the socket that originally sent the datagram.
+    for (auto& socket : m_connected_sockets) {
+
+        // Not handling connections
+        if (socket->listening)
+            continue;
+
+        // Not addressed to this packet
+        if (socket->local_ip != local_ip || socket->remote_ip != remote_ip || socket->local_port.raw_port() != local_port || socket->remote_port.raw_port() != remote_port)
+            continue;
+
+        for (const auto& handler : socket->m_packet_handlers)
+            handler->handle_icmp_error(socket, type, code, data);
+
+        return;
+    }
 }
 
 /**
@@ -237,6 +282,11 @@ void UserDatagramProtocol::recv_udp_packet(ipv4_packet_t packet) {
 
     // No socket to handle connection
     if (socket == nullptr) {
+
+        // Only send errors to connections
+        if (m_protocol_provider->is_broadcast(packet.destination) || packet.destination.is_multicast())
+            return;
+
         m_protocol_provider->icmp()->send_error(packet, ICMPUnreachableCode::PORT_UNREACHABLE);
         return;
     }
