@@ -20,6 +20,8 @@ EthernetInterface::EthernetInterface(const string& driver_id)
   m_ethernet_driver(driver_id)
 {
 
+    m_mtu_size = ETHERNET_DEFAULT_MTU_SIZE;
+
 }
 
 EthernetInterface::~EthernetInterface() = default;

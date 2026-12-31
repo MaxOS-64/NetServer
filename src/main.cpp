@@ -36,8 +36,6 @@ using namespace LibNet::address;
 // TODO:
 // - DHCP
 // - DNS
-// - UDP: check val, len validation
-// - TCP: retransmission, ooo bufferin, dupes, sliding recv, cogest control, window mgmg, mss nego, multi connection, accpt queue
 // - ARP: cache expirey/refresh
 // - HTTP: server
 // - e2000 driver

@@ -348,7 +348,7 @@ void InternetProtocolVersion4::dispatch_icmp_error(uint8_t type, uint8_t code, c
 
     // Raise to protocol handler
     auto handler_iterator = m_packet_handlers.find((ip_protocol_t)network_to_host(ip_message->protocol));
-    if (handler_iterator->second != nullptr && handler_iterator != m_packet_handlers.end())
+    if (handler_iterator != m_packet_handlers.end() && handler_iterator->second != nullptr)
         handler_iterator->second->handle_icmp_error(type, code, data, original_packet, original_size);
 
 }

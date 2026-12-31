@@ -11,9 +11,11 @@
 
 #include <cstdint>
 #include <protocol/network/ipv4.h>
+#include <protocol/network/icmp.h>
 #include <libnet/protocol/transport/tcp.h>
 #include <libnet/socket.h>
 #include <libcommon/mem.h>
+#include <libcommon/math.h>
 #include <libcommon/bits.h>
 #include <libnet/address/port.h>
 
@@ -58,6 +60,11 @@ namespace NetServer::protocol::transport {
             MaxOS::common::ByteSpan m_partial = {nullptr, 0};   ///< Segment currently being read
             size_t   m_partial_offset = 0;                                  ///< How much of it has been read
 
+            uint16_t m_path_mtu = 0;
+
+            uint16_t m_peer_mss = LibNet::protocol::transport::IPV4_DEFAULT_MSS_BYTES;
+            uint16_t m_mss      = LibNet::protocol::transport::IPV4_DEFAULT_MSS_BYTES;
+
         protected:
             LibNet::address::ipv4_address_t local_ip  = 0;                       ///< The IP address of this device
             LibNet::address::ipv4_address_t remote_ip = 0;                      ///< The IP address of the external device
@@ -84,6 +91,8 @@ namespace NetServer::protocol::transport {
             void remove_handler(TCPPacketHandler* handler);
 
             bool handle_tcp_payload(uint8_t* data, size_t size);
+
+            void update_mss();
     };
 
 

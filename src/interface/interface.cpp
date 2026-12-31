@@ -96,5 +96,9 @@ bool Interface::poll() {
     NOT_IMPLEMENTED;
 }
 
+size_t Interface::mtu_size() {
+    return m_mtu_size;
+}
+
 
 

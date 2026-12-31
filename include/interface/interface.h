@@ -44,11 +44,13 @@ namespace NetServer::interface {
             bool m_ready = false;
 
         protected:
+
+            size_t m_mtu_size = 0;
+
             void set_ipv4_address(LibNet::address::ipv4_address_t address);
             void set_mac_address(LibNet::address::mac_t mac);
 
             void configure(LibNet::address::ipv4_address_t address, LibNet::address::Subnet subnet, LibNet::address::ipv4_address_t gateway);
-
 
         public:
             Interface();
@@ -68,6 +70,8 @@ namespace NetServer::interface {
 
             bool is_ready() const;
             virtual bool poll();
+
+            size_t mtu_size();
 
     };
 

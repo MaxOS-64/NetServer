@@ -72,6 +72,9 @@ TCPSocket::TCPSocket(TransmissionControlProtocol* protocol_provider)
 
     // Yet to start a connection
     state = TCPSocketState::CLOSED;
+
+    m_path_mtu = protocol_provider->m_interface->mtu_size();
+    update_mss();
 }
 
 TCPSocket::~TCPSocket() = default;
@@ -101,8 +104,31 @@ int TCPSocket::send(const void* data, size_t size) {
     if (state != TCPSocketState::ESTABLISHED)
         return  -1;
 
-    // Pass the data to the backend
-    m_protocol_provider->send_tcp_packet(this, (uint8_t*)data, size, (uint16_t)TCPFlag::PSH | (uint16_t)TCPFlag::ACK);
+    // Nothing to send
+    if (data == nullptr && size != 0)
+        return -1;
+
+    // Cant send
+    if (m_mss == 0)
+        return -1;
+
+    const auto* buffer = (const uint8_t*)data;
+    size_t offset = 0;
+
+    while (offset < size) {
+
+        uint16_t segment_size = size - offset > m_mss ? m_mss : (uint16_t)(size - offset);
+        uint16_t flags = (uint16_t)TCPFlag::ACK;
+
+        // Mark final segment
+        if (offset + segment_size == size)
+            flags |= (uint16_t)TCPFlag::PSH;
+
+        // Pass the data to the backend (@todo DRY this chunked function calling with fat)
+        m_protocol_provider->send_tcp_packet(this, buffer + offset, segment_size, flags);
+        offset += segment_size;
+    }
+
     return size;
 }
 
@@ -141,6 +167,27 @@ int TCPSocket::recv(void* data, size_t size) {
 }
 
 /**
+ * @brief Raise the connected event
+ */
+void TCPSocket::on_connected() {
+
+    for (const auto& handler : m_packet_handlers)
+        handler->on_connected(this);
+
+}
+
+/**
+ * @brief Raise the disconnected event
+ */
+void TCPSocket::on_disconnect() {
+
+    for (const auto& handler : m_packet_handlers)
+        handler->on_disconnected(this);
+
+}
+
+
+/**
  * @brief Handle the TCP message (socket end)
  *
  * @param data The datah
@@ -160,23 +207,18 @@ bool TCPSocket::handle_tcp_payload(uint8_t* data, size_t size) {
     return true;
 }
 
-/**
- * @brief Raise the connected event
- */
-void TCPSocket::on_connected() {
+void TCPSocket::update_mss() {
 
-    for (const auto& handler : m_packet_handlers)
-        handler->on_connected(this);
+    uint32_t overhead = sizeof(ipv4_header_t) + sizeof(tcp_header_t);
 
-}
+    // Cant even fit a header, letalone a payload
+    if (m_path_mtu <= overhead) {
+        m_mss = 0;
+        return;
+    }
 
-/**
- * @brief Raise the disconnected event
- */
-void TCPSocket::on_disconnect() {
-
-    for (const auto& handler : m_packet_handlers)
-        handler->on_disconnected(this);
+    uint16_t path_mss = m_path_mtu - overhead;
+    m_mss = min(m_peer_mss, path_mss);
 
 }
 
@@ -226,6 +268,13 @@ void TransmissionControlProtocol::handle_syn(TCPSocket* socket, tcp_header_t* me
     if (socket->state != TCPSocketState::LISTEN)
         return;
 
+    auto options = parse_tcp_options(message, message->header_size_32w * 4);
+
+    // Find the best MSS for this connection
+    if (options.has_mss)
+        socket->m_peer_mss = options.mss;
+    socket->update_mss();
+
     // Initialise the connection state
     socket->state = TCPSocketState::SYN_RECEIVED;
     socket->remote_port = network_to_host(message->src_port);
@@ -239,6 +288,13 @@ void TransmissionControlProtocol::handle_syn(TCPSocket* socket, tcp_header_t* me
 }
 
 void TransmissionControlProtocol::handle_syn_ack(TCPSocket* socket, tcp_header_t* message) {
+
+    auto options = parse_tcp_options(message, message->header_size_32w * 4);
+
+    // Find the best MSS for this connection
+    if (options.has_mss)
+        socket->m_peer_mss = options.mss;
+    socket->update_mss();
 
     socket->state = TCPSocketState::ESTABLISHED;
     socket->acknowledgement_number = network_to_host(message->sequence_number) + 1;
@@ -464,6 +520,15 @@ void TransmissionControlProtocol::handle_icmp_error(uint8_t type, uint8_t code, 
         if (socket->local_ip != local_ip || socket->remote_ip != remote_ip || socket->local_port.raw_port() != local_port || socket->remote_port.raw_port() != remote_port)
             continue;
 
+        // MTU doesn't work for this connection
+        if (type == (uint8_t)ICMPType::DESTINATION_UNREACHABLE && code == (uint8_t)ICMPUnreachableCode::FRAGMENTATION_NEEDED) {
+
+            socket->m_path_mtu = ((uint16_t)data[2] << 8) | data[3];
+            socket->update_mss();
+
+            klog("TCP: Path MTU reduced to %d, MSS reduced to %d\n", socket->m_path_mtu, socket->m_mss);
+        }
+
         for (const auto& handler : socket->m_packet_handlers)
             handler->handle_icmp_error(socket, type, code, data);
 
@@ -477,12 +542,12 @@ bool TransmissionControlProtocol::recv_tcp_packet(ipv4_address_t source_ip, ipv4
     if (size < MIN_TCP_PACKET_LEN)
         return false;
 
-    // If it's smaller than the header, return
-    if (size < 4 * data[12] / 16)
-        return false;
-
     auto* message = (tcp_header_t*)data;
 
+    // Cant fit a valid header
+    uint32_t header_size = message->header_size_32w * 4;
+    if (header_size < sizeof(tcp_header_t) || header_size > size)
+        return false;
 
     uint16_t local_port = network_to_host(message->dst_port);
     uint16_t remote_port = network_to_host(message->src_port);
@@ -584,12 +649,12 @@ bool TransmissionControlProtocol::recv_tcp_packet(ipv4_address_t source_ip, ipv4
  */
 void TransmissionControlProtocol::send_tcp_packet(TCPSocket* socket, const uint8_t* data, uint16_t size, uint16_t flags) {
 
-    // Get the total size of the packet and the packet with the pseudo header
-    uint16_t tcp_length = size + sizeof(tcp_header_t);
-    uint16_t total_length = tcp_length + sizeof(tcp_pseudo_header_t);
+    // Allocate enough space for the maximum TCP options and payload
+    uint32_t tcp_capacity = size + sizeof(tcp_header_t) + MAX_TCP_OPTIONS_LEN;
+    uint32_t total_capacity = tcp_capacity + sizeof(tcp_pseudo_header_t);
 
     // Create a buffer for the packet
-    auto* buffer = new uint8_t[total_length];
+    auto* buffer = new uint8_t[total_capacity];
     auto* phdr = (tcp_pseudo_header_t*)buffer;
     auto* msg = (tcp_header_t*)(buffer + sizeof(tcp_pseudo_header_t));
 
@@ -606,19 +671,33 @@ void TransmissionControlProtocol::send_tcp_packet(TCPSocket* socket, const uint8
     msg->window_size = 0xFFFF;
     msg->urgent_ptr = 0;
 
-    // Through the options allow for the MSS to be set
-    msg->options = ((flags & (uint16_t)TCPFlag::SYN) != 0) ? 0xB4050402 : 0;
+    // Build TCP options
+    tcp_options_t options{};
+
+    if (flags & (uint16_t)TCPFlag::SYN) {
+
+        uint32_t overhead = sizeof(ipv4_header_t) + sizeof(tcp_header_t);
+
+        options.has_mss = true;
+        options.mss = socket->m_path_mtu > overhead ? socket->m_path_mtu - overhead : IPV4_DEFAULT_MSS_BYTES;
+    }
+
+    build_tcp_options(msg, sizeof(tcp_header_t) + MAX_TCP_OPTIONS_LEN, options);
+
+    uint16_t tcp_header_size = msg->header_size_32w * 4;
+    uint16_t tcp_length = size + tcp_header_size;
+    uint16_t total_length = tcp_length + sizeof(tcp_pseudo_header_t);
 
     // Fill payload
     if (data != nullptr)
-        memcpy(buffer + sizeof(tcp_header_t) + sizeof(tcp_pseudo_header_t), data, size);
+        memcpy((uint8_t*)msg + tcp_header_size, data, size);
 
     // Set the pseudo header
     phdr->src_ip = host_to_network(socket->local_ip.raw_address());
     phdr->dst_ip = host_to_network(socket->remote_ip.raw_address());
     phdr->zero = 0;
     phdr->protocol = 6;
-    phdr->total_length = ((tcp_length & 0x00FF) << 8) | ((tcp_length & 0xFF00) >> 8);
+    phdr->total_length = host_to_network(tcp_length);
 
     // Calculate the checksum
     msg->checksum = 0;

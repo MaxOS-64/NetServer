@@ -12,6 +12,8 @@
 
 namespace NetServer::interface {
 
+    constexpr size_t ETHERNET_DEFAULT_MTU_SIZE = 1500;
+
     class EthernetInterface : public Interface, public LibDriver::generic::EventHandler_Ethernet{
 
         private:
