@@ -51,13 +51,13 @@ namespace NetServer::protocol::transport {
 
         private:
 
-            TransmissionControlProtocol* m_protocol_provider;  ///< The TCP handler this socket is using
-            LibNet::protocol::transport::TCPSocketState state;                                                    ///< The state of the socket
+            TransmissionControlProtocol* m_protocol_provider;
+            LibNet::protocol::transport::TCPSocketState state;
 
             MaxOS::common::Vector<TCPPacketHandler*> m_packet_handlers;
 
             MaxOS::common::Vector<MaxOS::common::ByteSpan> m_recv_queue;
-            MaxOS::common::ByteSpan m_partial = {nullptr, 0};   ///< Segment currently being read
+            MaxOS::common::ByteSpan m_partial = {nullptr, 0};     ///< Segment currently being read
             size_t   m_partial_offset = 0;                                  ///< How much of it has been read
 
             uint16_t m_path_mtu = 0;
@@ -65,14 +65,18 @@ namespace NetServer::protocol::transport {
             uint16_t m_peer_mss = LibNet::protocol::transport::IPV4_DEFAULT_MSS_BYTES;
             uint16_t m_mss      = LibNet::protocol::transport::IPV4_DEFAULT_MSS_BYTES;
 
-        protected:
-            LibNet::address::ipv4_address_t local_ip  = 0;                       ///< The IP address of this device
-            LibNet::address::ipv4_address_t remote_ip = 0;                      ///< The IP address of the external device
-            LibNet::address::port_t local_port  = 0;                     ///< The port on this device
-            LibNet::address::port_t remote_port = 0;                    ///< The port on the external device
+            uint32_t m_unacknowledged_seq = 0;         ///< Oldest unacknowledged sequence number
+            uint32_t m_cwnd = 0;            ///< Congestion window in bytes
+            uint32_t m_ssthresh = LibNet::protocol::transport::SLOW_START_THRESHOLD_DEFAULT;   ///< Slow start threshold
 
-            uint32_t sequence_number = 0;                ///< The current order number of the data being sent
-            uint32_t acknowledgement_number = 0;         ///< The number used to keep track of what has been received, incremented by 1 each time
+        protected:
+            LibNet::address::ipv4_address_t local_ip  = 0;  ///< The IP address of this device
+            LibNet::address::ipv4_address_t remote_ip = 0;  ///< The IP address of the external device
+            LibNet::address::port_t local_port  = 0;        ///< The port on this device
+            LibNet::address::port_t remote_port = 0;        ///< The port on the external device
+
+            uint32_t sequence_number = 0;                   ///< The current order number of the data being sent
+            uint32_t acknowledgement_number = 0;            ///< The number used to keep track of what has been received
 
         public:
             explicit TCPSocket(TransmissionControlProtocol* protocol_provider);
@@ -93,6 +97,8 @@ namespace NetServer::protocol::transport {
             bool handle_tcp_payload(uint8_t* data, size_t size);
 
             void update_mss();
+
+            size_t in_flight();
     };
 
 

@@ -112,16 +112,23 @@ int TCPSocket::send(const void* data, size_t size) {
     if (m_mss == 0)
         return -1;
 
+    // Congestion window is full
+    if (in_flight() >= m_cwnd)
+        return 0;
+
+    size_t available = m_cwnd - in_flight();
+    size_t send_size = min(size, available);
+
     const auto* buffer = (const uint8_t*)data;
     size_t offset = 0;
 
-    while (offset < size) {
+    while (offset < send_size) {
 
-        uint16_t segment_size = size - offset > m_mss ? m_mss : (uint16_t)(size - offset);
+        uint16_t segment_size = min(send_size - offset, m_mss);
         uint16_t flags = (uint16_t)TCPFlag::ACK;
 
         // Mark final segment
-        if (offset + segment_size == size)
+        if (offset + segment_size == send_size)
             flags |= (uint16_t)TCPFlag::PSH;
 
         // Pass the data to the backend (@todo DRY this chunked function calling with fat)
@@ -129,7 +136,7 @@ int TCPSocket::send(const void* data, size_t size) {
         offset += segment_size;
     }
 
-    return size;
+    return send_size;
 }
 
 int TCPSocket::recv(void* data, size_t size) {
@@ -222,6 +229,10 @@ void TCPSocket::update_mss() {
 
 }
 
+size_t TCPSocket::in_flight() {
+    return  sequence_number - m_unacknowledged_seq;
+}
+
 /**
  * @brief Construct a new Transmission Control Protocol Handler object
  *
@@ -287,6 +298,17 @@ void TransmissionControlProtocol::handle_syn(TCPSocket* socket, tcp_header_t* me
     socket->sequence_number++;
 }
 
+void TransmissionControlProtocol::handle_established(TCPSocket* socket) {
+
+    socket->m_unacknowledged_seq = socket->sequence_number;
+    socket->m_cwnd = 2 * socket->m_mss;
+    socket->m_ssthresh = SLOW_START_THRESHOLD_DEFAULT;
+
+    socket->state = TCPSocketState::ESTABLISHED;
+    socket->on_connected();
+
+}
+
 void TransmissionControlProtocol::handle_syn_ack(TCPSocket* socket, tcp_header_t* message) {
 
     auto options = parse_tcp_options(message, message->header_size_32w * 4);
@@ -304,13 +326,6 @@ void TransmissionControlProtocol::handle_syn_ack(TCPSocket* socket, tcp_header_t
     send_tcp_packet(socket, nullptr, 0, (uint16_t)TCPFlag::ACK);
 
     handle_established(socket);
-}
-
-void TransmissionControlProtocol::handle_established(TCPSocket* socket) {
-
-    socket->state = TCPSocketState::ESTABLISHED;
-    socket->on_connected();
-
 }
 
 void TransmissionControlProtocol::handle_connected_socket(TCPSocket* socket, tcp_header_t* message, uint8_t* internetprotocol_payload, uint32_t size, bool ack, bool fin) {
@@ -362,6 +377,35 @@ bool TransmissionControlProtocol::handle_ack(TCPSocket* socket, tcp_header_t* me
             // Socket setup down
             handle_established(socket);
             break;
+
+        case TCPSocketState::ESTABLISHED: {
+
+            int64_t newly_acked = ack - socket->m_unacknowledged_seq;
+
+            // Duplicate or stale ACK
+            if (newly_acked <= 0)
+                break;
+
+            // Can't ack something yet to send
+            if (newly_acked > socket->in_flight())
+                return false;
+
+            socket->m_unacknowledged_seq = ack;
+
+            if (socket->m_cwnd < socket->m_ssthresh) {
+
+                // Slow start
+                socket->m_cwnd +=  min(newly_acked, socket->m_mss);
+
+            } else {
+
+                // Congestion avoidance
+                uint32_t increase = (uint32_t)(((uint64_t)socket->m_mss * socket->m_mss) / socket->m_cwnd);
+                socket->m_cwnd += max(1, increase);
+            }
+
+            break;
+        }
 
         case TCPSocketState::FIN_WAIT1:
 
@@ -616,7 +660,7 @@ bool TransmissionControlProtocol::recv_tcp_packet(ipv4_address_t source_ip, ipv4
 
         case TCPSocketState::SYN_RECEIVED:
             if (ack)
-                handle_established(socket);
+                handle_ack(socket, message);
             else
                 reset = true;
             break;
