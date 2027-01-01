@@ -35,6 +35,7 @@ using namespace LibNet::address;
 
 // TODO:
 // - DNS
+// - TCP,
 // - ARP: cache expirey/refresh
 // - HTTP: server
 // - e2000 driver
