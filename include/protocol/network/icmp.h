@@ -11,7 +11,7 @@
 
 #include <cstdint>
 #include <libnet/protocol/network/icmp.h>
-#include <protocol/network/ipv4.h>
+#include <protocol/network/ip.h>
 
 namespace NetServer::protocol::network {
 

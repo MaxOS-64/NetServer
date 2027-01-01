@@ -15,7 +15,7 @@
 #include <libnet/address/port.h>
 #include <libnet/socket.h>
 #include <protocol/network/icmp.h>
-#include <protocol/network/ipv4.h>
+#include <protocol/network/ip.h>
 
 namespace NetServer::protocol::transport {
 
@@ -65,6 +65,7 @@ namespace NetServer::protocol::transport {
             void close() final;
 
             int send(const void* data, size_t size) final;
+            int send_to(LibNet::address::ipv4_address_t destination, LibNet::address::port_t port, const void* data, size_t size);
             int recv(void* data, size_t size) final;
 
             void add_handler(UDPPacketHandler* handler);
@@ -99,7 +100,7 @@ namespace NetServer::protocol::transport {
             void handle_icmp_error(uint8_t type, uint8_t code, const uint8_t data[4], const uint8_t* original_packet, uint32_t original_size) final;
             bool handle_packet(LibNet::protocol::network::ipv4_packet_t packet) final;
 
-            void send_udp_packet(UDPSocket* socket, const uint8_t* data, uint16_t size);
+            void send_udp_packet(UDPSocket* socket,  LibNet::address::ipv4_address_t destination, LibNet::address::port_t port, const uint8_t* data, uint16_t size);
             void recv_udp_packet(LibNet::protocol::network::ipv4_packet_t packet);
 
             UDPSocket* connect(const MaxOS::string& address);

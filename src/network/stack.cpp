@@ -11,6 +11,7 @@ using namespace NetServer::network;
 using namespace NetServer::protocol::link;
 using namespace NetServer::protocol::network;
 using namespace NetServer::protocol::transport;
+using namespace NetServer::protocol::application;
 
 NetworkStack::NetworkStack(Interface* interface, RoutingTable* routing_table)
 : m_interface(interface)
@@ -27,9 +28,30 @@ NetworkStack::NetworkStack(Interface* interface, RoutingTable* routing_table)
     // Link layer
     m_tcp = new TransmissionControlProtocol(m_interface, m_ipv4);
     m_udp = new UserDatagramProtocol(m_interface, m_ipv4);
+
+    // Application layer
+    m_dhcp = new DynamicHostConfigurationProtocol(m_interface, m_udp);
 }
 
 NetworkStack::~NetworkStack() = default;
+
+bool NetworkStack::poll() {
+
+    bool did_work = false;
+
+    // Start DHCP once Ethernet is available to send packets on
+    if (m_interface->driver_ready() && !m_dhcp_started) {
+
+        m_dhcp_started = m_dhcp->start();
+        did_work |= m_dhcp_started;
+    }
+
+    // Process DHCP responses
+    if (m_dhcp_started)
+        did_work |= m_dhcp->poll();
+
+    return did_work;
+}
 
 Interface* NetworkStack::interface() const {
 
@@ -59,4 +81,8 @@ TransmissionControlProtocol* NetworkStack::tcp() const {
 
 UserDatagramProtocol* NetworkStack::udp() const {
     return m_udp;
+}
+
+DynamicHostConfigurationProtocol* NetworkStack::dhcp() const {
+    return m_dhcp;
 }

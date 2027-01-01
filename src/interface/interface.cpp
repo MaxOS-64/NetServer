@@ -5,6 +5,8 @@
 #include <interface/interface.h>
 
 
+using namespace MaxOS;
+using namespace MaxOS::KPI;
 using namespace NetServer;
 using namespace NetServer::interface;
 using namespace LibNet;
@@ -42,10 +44,13 @@ void Interface::set_mac_address(mac_t mac) {
     m_mac_address = mac;
 }
 
-void Interface::configure(ipv4_address_t address, Subnet subnet, ipv4_address_t gateway) {
+void Interface::configure(ipv4_address_t address, Subnet subnet, ipv4_address_t gateway,  ipv4_address_t dns_server) {
     m_ipv4_address = address;
     m_subnet_mask = subnet;
     m_gateway = gateway;
+    m_dns_server = dns_server;
+
+    klog("Ethernet interface: network ready with ip  %s\n", address.to_string().c_str());
     m_ready = true;
 }
 
@@ -57,7 +62,7 @@ void Interface::unbind(InterfaceBinding* binding) {
     m_binding.erase(binding);
 }
 
-void Interface::receive(MaxOS::common::byte_span_t data) {
+void Interface::receive(common::byte_span_t data) {
 
     for (const auto& binding : m_binding)
         binding->handle_packet(data);
@@ -88,8 +93,16 @@ ipv4_address_t Interface::gateway() const {
     return m_gateway;
 }
 
-bool Interface::is_ready() const {
-    return  m_ready;
+ipv4_address_t Interface::dns() const {
+    return m_dns_server;
+}
+
+bool Interface::ready() const {
+    return m_ready && m_driver_ready;
+}
+
+bool Interface::driver_ready() const {
+    return m_driver_ready;
 }
 
 bool Interface::poll() {

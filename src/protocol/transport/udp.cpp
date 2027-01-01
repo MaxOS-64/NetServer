@@ -75,10 +75,17 @@ void UDPSocket::close() {
  */
 int UDPSocket::send(const void* data, size_t size) {
 
-    m_protocol_provider->send_udp_packet(this, (uint8_t*)data, size);
+    return send_to(remote_ip, remote_port, data, size);
+
+}
+
+int UDPSocket::send_to(ipv4_address_t destination, port_t port, const void* data, size_t size) {
+
+    m_protocol_provider->send_udp_packet(this, destination, port, (uint8_t*)data, size);
     return size;
 
 }
+
 
 int UDPSocket::recv(void* data, size_t size) {
 
@@ -210,7 +217,7 @@ bool UserDatagramProtocol::handle_packet(ipv4_packet_t packet) {
  * @param data The data to send
  * @param size The size of the data
  */
-void UserDatagramProtocol::send_udp_packet(UDPSocket* socket, const uint8_t* data, uint16_t size) {
+void UserDatagramProtocol::send_udp_packet(UDPSocket* socket, ipv4_address_t destination, port_t port, const uint8_t* data, uint16_t size) {
 
     // Allocate space for packet
     uint16_t total_size = sizeof(udp_header_t) + size;
@@ -219,7 +226,7 @@ void UserDatagramProtocol::send_udp_packet(UDPSocket* socket, const uint8_t* dat
 
     // Set the header
     header->source_port = host_to_network(socket->local_port.raw_port());
-    header->destination_port = host_to_network(socket->remote_port.raw_port());
+    header->destination_port = host_to_network(port.raw_port());
     header->length = host_to_network(total_size);
 
     // Fill payload
@@ -229,7 +236,7 @@ void UserDatagramProtocol::send_udp_packet(UDPSocket* socket, const uint8_t* dat
     // Set the checksum (udp doesnt require one)
     header->checksum = 0;
 
-    send(socket->remote_ip, buffer, total_size);
+    send(destination, buffer, total_size);
     delete[] buffer;
 }
 

@@ -10,7 +10,7 @@
 #define NETSERVER_PROTOCOL_TRANSPORT_TCP_H
 
 #include <cstdint>
-#include <protocol/network/ipv4.h>
+#include <protocol/network/ip.h>
 #include <protocol/network/icmp.h>
 #include <libnet/protocol/transport/tcp.h>
 #include <libnet/socket.h>

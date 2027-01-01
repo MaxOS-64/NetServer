@@ -8,10 +8,12 @@
 #include <interface/interface.h>
 #include <protocol/link/ethernetframe.h>
 #include <protocol/link/arp.h>
-#include <protocol/network/ipv4.h>
+#include <protocol/network/ip.h>
 #include <protocol/network/icmp.h>
 #include <protocol/transport/tcp.h>
 #include <protocol/transport/udp.h>
+#include <protocol/application/dhcp.h>
+
 
 namespace NetServer::network {
 
@@ -27,10 +29,15 @@ namespace NetServer::network {
             protocol::network::InternetControlMessageProtocol* m_icmp;
             protocol::transport::TransmissionControlProtocol* m_tcp;
             protocol::transport::UserDatagramProtocol* m_udp;
+            protocol::application::DynamicHostConfigurationProtocol* m_dhcp;
+
+            bool m_dhcp_started = false;
 
         public:
             explicit NetworkStack(interface::Interface* interface, RoutingTable* routing_table);
             ~NetworkStack();
+
+            bool poll();
 
             [[nodiscard]] interface::Interface* interface() const;
 
@@ -40,6 +47,7 @@ namespace NetServer::network {
             [[nodiscard]] protocol::network::InternetControlMessageProtocol* icmp() const;
             [[nodiscard]] protocol::transport::TransmissionControlProtocol* tcp() const;
             [[nodiscard]] protocol::transport::UserDatagramProtocol* udp() const;
+            [[nodiscard]] protocol::application::DynamicHostConfigurationProtocol* dhcp() const;
     };
 
 };

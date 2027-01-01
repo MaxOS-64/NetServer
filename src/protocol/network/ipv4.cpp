@@ -6,7 +6,7 @@
  * @author Max Tyson
  */
 
-#include <protocol/network/ipv4.h>
+#include <protocol/network/ip.h>
 
 #include "protocol/network/icmp.h"
 

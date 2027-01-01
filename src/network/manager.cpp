@@ -54,11 +54,15 @@ bool NetworkManager::poll() {
     for (auto& entry : m_interfaces) {
 
         auto* interface = entry.first;
-        bool was_ready = interface->is_ready();
+        auto* net_stack = entry.second;
+
+        bool was_ready = interface->ready();
+
         did_work |= interface->poll();
+        did_work |= net_stack->poll();
 
         // Device came online this poll so set it up
-        if (!was_ready && interface->is_ready())
+        if (!was_ready && interface->ready())
             add_routes(interface);
     }
     return did_work;
@@ -68,7 +72,7 @@ bool NetworkManager::poll() {
 NetworkStack* NetworkManager::default_stack() {
 
     for (auto& entry : m_interfaces)
-        if (entry.first->is_ready())
+        if (entry.first->ready())
             return entry.second;
 
     return nullptr;

@@ -34,7 +34,6 @@ using namespace LibNet;
 using namespace LibNet::address;
 
 // TODO:
-// - DHCP
 // - DNS
 // - ARP: cache expirey/refresh
 // - HTTP: server

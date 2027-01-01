@@ -5,7 +5,7 @@
 #ifndef NETSERVER_ROUTE_H
 #define NETSERVER_ROUTE_H
 
-#include <libnet/address/ipv4.h>
+#include <libnet/address/ip.h>
 #include <interface/interface.h>
 
 namespace NetServer::network {

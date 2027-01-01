@@ -1,5 +1,5 @@
 /**
- * @file ipv4.h
+ * @file ip.h
  * @brief Defines classes and structures for handling Internet Protocol version 4 (IPv4) packets
  *
  * @date 22nd November 2022
@@ -11,7 +11,7 @@
 
 #include <cstdint>
 #include <libnet/protocol/network/ipv4.h>
-#include <libnet/address/ipv4.h>
+#include <libnet/address/ip.h>
 #include <protocol/link/ethernetframe.h>
 #include <network/route.h>
 
