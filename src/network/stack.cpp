@@ -31,6 +31,7 @@ NetworkStack::NetworkStack(Interface* interface, RoutingTable* routing_table)
 
     // Application layer
     m_dhcp = new DynamicHostConfigurationProtocol(m_interface, m_udp);
+    m_dns = new DomainNameSystem(m_interface, m_udp);
 }
 
 NetworkStack::~NetworkStack() = default;
@@ -49,6 +50,9 @@ bool NetworkStack::poll() {
     // Process DHCP responses
     if (m_dhcp_started)
         did_work |= m_dhcp->poll();
+
+    // Process DNS responses
+    did_work |= m_dns->poll();
 
     return did_work;
 }
@@ -85,4 +89,8 @@ UserDatagramProtocol* NetworkStack::udp() const {
 
 DynamicHostConfigurationProtocol* NetworkStack::dhcp() const {
     return m_dhcp;
+}
+
+DomainNameSystem* NetworkStack::dns() const {
+    return m_dns;
 }

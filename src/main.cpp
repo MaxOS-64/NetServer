@@ -15,10 +15,12 @@
 #include <protocol/link/arp.h>
 #include <protocol/network/icmp.h>
 #include <protocol/transport/tcp.h>
+#include <protocol/application/dns.h>
 #include <server/events.h>
 #include <server/resources.h>
 
 
+using namespace MaxOS;
 using namespace MaxOS::KPI;
 using namespace MaxOS::KPI::ipc;
 using namespace MaxOS::KPI::processes;
@@ -27,6 +29,7 @@ using namespace NetServer::protocol;
 using namespace NetServer::protocol::link;
 using namespace NetServer::protocol::network;
 using namespace NetServer::protocol::transport;
+using namespace NetServer::protocol::application;
 using namespace NetServer::interface;
 using namespace NetServer::network;
 using namespace NetServer::server;
@@ -34,56 +37,76 @@ using namespace LibNet;
 using namespace LibNet::address;
 
 // TODO:
-// - DNS
-// - TCP,
+// - DNS - cache
+// - TCP: retransmission timers, ooo, recv window, peer recv window
 // - ARP: cache expirey/refresh
-// - HTTP: server
+// - HTTP: server & userspace shit
 // - e2000 driver
 
 static void test(NetworkManager& network) {
 
     static int stage = 0;
+    static  int dns_query_id = 0;
+    static uint32_t server_address;
     static TCPSocket* tcp = nullptr;
 
+    string test_host = "example.com";
+
     NetworkStack* stack = network.default_stack();
-    if (stack == nullptr || stage >= 4)
+    if (stack == nullptr || stage >= 6)
         return;
 
     switch (stage) {
         case 0: {
 
-            mac_t mac = stack->arp()->resolve(ipv4_address_t(10, 0, 2, 2));
-            klog("TEST: 10.0.2.2 is at mac %s, shoiuld be 52:55:0a:00:02:02\n", mac.to_string().c_str());
+            dns_query_id = stack->dns()->query(test_host);
+            klog("TEST: resolving %s\n", test_host.c_str());
+            stage = 1;
 
-            stage = mac.raw_address() != 0 ? 1 : -1;
             break;
         }
-        case 1:
-            tcp = stack->tcp()->connect(ipv4_address_t(10, 0, 2, 2), port_t(8000));
+
+        case 1: {
+
+            auto dns_state = stack->dns()->state(dns_query_id);
+            if (dns_state == DNSClientState::QUERYING)
+                break;
+
+            server_address = stack->dns()->resolved_address(dns_query_id).raw_address();
+            klog("TEST: %s is at ip %s\n", test_host.c_str(), ipv4_address_t(server_address).to_string().c_str());
+
+            stage = 3;
+            break;
+        }
+
+        case 3:
+            tcp = stack->tcp()->connect(ipv4_address_t(server_address), port_t(80));
             klog("TEST: connecting\n");
 
-            stage = tcp ? 2 : -1;
+            stage = tcp ? 4 : -1;
             break;
-        case 2: {
+        case 4: {
 
             static const char request[] = "GET / HTTP/1.0\r\n\r\n";
-            if (tcp->send(request, sizeof(request) - 1) >= 0) {
+            int sent = tcp->send(request, sizeof(request) - 1);
+            if (sent > 0) {
                 klog("TEST: request sent\n");
-                stage = 3;
+                stage = 5;
             }
+
             break;
         }
-        case 3: {
+        case 5: {
             char buffer[128];
             int received = tcp->recv(buffer, sizeof(buffer) - 1);
-            if (received > 0) {
-                buffer[received] = 0;
-                klog("TEST: received %d bytes: %s\n", received, buffer);
-                stage = 4;
-            } else if (received < 0) {
-                klog("TEST: connection closed\n");
-                stage = -1;
-            }
+
+            if (received == 0)
+                break;
+
+            buffer[received] = 0;
+            klog("TEST: received %d bytes: %s\n", received, buffer);
+
+            stage = 6;
             break;
         }
     }
